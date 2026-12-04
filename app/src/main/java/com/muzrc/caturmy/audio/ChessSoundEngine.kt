@@ -42,6 +42,27 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(90L)
     }
 
+    // Bunyi khas Dam Ular
+    fun playDiceRoll(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateDiceRattle())
+        if (vibrationEnabled) vibrate(25L)
+    }
+
+    fun playStepHop(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateWoodClick(baseFreq = 460.0, durationMs = 38, gain = 0.55))
+        if (vibrationEnabled) vibrate(10L)
+    }
+
+    fun playLadderUp(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(392.0, 493.88, 587.33, 783.99), noteMs = 75, gain = 0.75))
+        if (vibrationEnabled) vibrate(45L)
+    }
+
+    fun playSnakeDown(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateSlideDown(startFreq = 620.0, endFreq = 160.0, durationMs = 320, gain = 0.75))
+        if (vibrationEnabled) vibrate(70L)
+    }
+
     private fun generateWoodClick(baseFreq: Double, durationMs: Int, gain: Double): ShortArray {
         val count = (sampleRate * durationMs) / 1000
         val out = ShortArray(count)
@@ -52,6 +73,44 @@ class ChessSoundEngine(private val context: Context) {
                 sin(2.0 * PI * (baseFreq * 2.4) * t) * 0.25 +
                 (Random.nextDouble(-1.0, 1.0) * 0.20 * exp(-t * 140.0))
             val sample = (tone * env * gain * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun generateDiceRattle(): ShortArray {
+        val durationMs = 240
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        val clicks = listOf(0, count / 5, (count * 2) / 5, (count * 3) / 5, (count * 4) / 5)
+        for (i in 0 until count) {
+            var mix = 0.0
+            for (c in clicks) {
+                val dt = i - c
+                if (dt >= 0) {
+                    val t = dt.toDouble() / sampleRate
+                    val env = exp(-t * 110.0)
+                    mix += (sin(2.0 * PI * 680.0 * t) * 0.4 + Random.nextDouble(-1.0, 1.0) * 0.6) * env
+                }
+            }
+            val sample = (mix * 0.55 * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun generateSlideDown(startFreq: Double, endFreq: Double, durationMs: Int, gain: Double): ShortArray {
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val progress = i.toDouble() / count
+            val freq = startFreq + (endFreq - startFreq) * progress
+            phase += 2.0 * PI * freq / sampleRate
+            val env = (1.0 - progress * 0.7) * exp(-progress * 1.2)
+            val sample = (sin(phase) * env * gain * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
         }
@@ -109,7 +168,6 @@ class ChessSoundEngine(private val context: Context) {
                 val sleepMs = (samples.size * 1000L / sampleRate) + 40L
                 Thread.sleep(sleepMs)
             } catch (_: Exception) {
-                // Abaikan jika peranti sedang bisu atau tiada fokus audio
             } finally {
                 try {
                     track?.stop()

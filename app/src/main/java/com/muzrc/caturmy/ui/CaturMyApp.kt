@@ -58,6 +58,7 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -81,8 +82,11 @@ import com.muzrc.caturmy.chess.ChessPiece
 import com.muzrc.caturmy.chess.GameStatus
 import com.muzrc.caturmy.chess.PieceColor
 import com.muzrc.caturmy.chess.PieceType
+import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
 import com.muzrc.caturmy.data.MatchRecord
+import com.muzrc.caturmy.snakes.SnakesGameScreen
+import com.muzrc.caturmy.snakes.SnakesViewModel
 import com.muzrc.caturmy.ui.theme.BorderGray
 import com.muzrc.caturmy.ui.theme.CardSurface
 import com.muzrc.caturmy.ui.theme.DeepSurface
@@ -96,9 +100,20 @@ import java.util.Date
 import java.util.Locale
 
 @Composable
-fun CaturMyApp(viewModel: ChessViewModel = viewModel()) {
+fun CaturMyApp(
+    viewModel: ChessViewModel = viewModel(),
+    snakesViewModel: SnakesViewModel = viewModel()
+) {
+    val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val snakesState by snakesViewModel.uiState.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
+    var selectedGame by remember { mutableIntStateOf(0) } // 0 = Catur, 1 = Dam Ular
+    var historyList by remember { mutableStateOf(uiState.matchHistory) }
+
+    LaunchedEffect(selectedTab, uiState.matchHistory, snakesState.winnerIndex) {
+        historyList = AppPreferences(context).loadHistory()
+    }
 
     Scaffold(
         containerColor = PureBlack,
@@ -144,17 +159,82 @@ fun CaturMyApp(viewModel: ChessViewModel = viewModel()) {
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> GameScreen(uiState = uiState, viewModel = viewModel)
+                0 -> Column(modifier = Modifier.fillMaxSize()) {
+                    // Penukar Game: Catur (Hitam Putih) | Dam Ular (Berwarna)
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(DeepSurface)
+                            .padding(horizontal = 12.dp, vertical = 6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        GameModePill(
+                            label = "Catur",
+                            selected = selectedGame == 0,
+                            onClick = { selectedGame = 0 },
+                            modifier = Modifier.weight(1f)
+                        )
+                        GameModePill(
+                            label = "Dam Ular",
+                            selected = selectedGame == 1,
+                            onClick = { selectedGame = 1 },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+
+                    Box(modifier = Modifier.weight(1f)) {
+                        if (selectedGame == 0) {
+                            GameScreen(uiState = uiState, viewModel = viewModel)
+                        } else {
+                            SnakesGameScreen(
+                                uiState = snakesState,
+                                onRollDice = { snakesViewModel.rollDice() },
+                                onChangePlayerCount = { snakesViewModel.startNewGame(it) },
+                                onNewGame = { snakesViewModel.startNewGame() }
+                            )
+                        }
+                    }
+                }
                 1 -> HistoryScreen(
-                    records = uiState.matchHistory,
-                    onClear = { viewModel.clearHistory() }
+                    records = historyList,
+                    onClear = {
+                        viewModel.clearHistory()
+                        historyList = emptyList()
+                    }
                 )
                 2 -> SettingsScreen(
                     settings = uiState.settings,
-                    onSave = { viewModel.updateSettings(it) }
+                    onSave = { newSettings ->
+                        viewModel.updateSettings(newSettings)
+                        snakesViewModel.refreshPlayerNames(newSettings)
+                    }
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun GameModePill(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .background(if (selected) PureWhite else CardSurface, RoundedCornerShape(8.dp))
+            .border(1.dp, if (selected) PureWhite else BorderGray, RoundedCornerShape(8.dp))
+            .clickable { onClick() }
+            .padding(vertical = 7.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = if (selected) PureBlack else PureWhite,
+            fontWeight = FontWeight.Bold,
+            fontSize = 13.sp
+        )
     }
 }
 
@@ -172,7 +252,6 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
         val isTabletLandscape = maxWidth > maxHeight && maxWidth >= 600.dp
 
         if (isTabletLandscape) {
-            // Susun atur khas Tab / Skrin Lebar
             Row(
                 modifier = Modifier.fillMaxSize(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp),
@@ -244,7 +323,6 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 }
             }
         } else {
-            // Susun atur Telefon / Portrait
             Column(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.SpaceBetween,
@@ -295,7 +373,6 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
         }
     }
 
-    // Dialog pilih buah promosi Pawn
     if (uiState.pendingPromotionMove != null) {
         val promoColor = uiState.pendingPromotionMove.piece.color
         AlertDialog(
@@ -573,7 +650,7 @@ private fun HistoryScreen(records: List<MatchRecord>, onClear: () -> Unit) {
                             Text(text = rec.resultText, color = PureWhite, fontSize = 13.sp)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${rec.totalMoves} langkah  •  ${df.format(Date(rec.timestamp))}",
+                                text = "${rec.totalMoves} giliran/langkah  •  ${df.format(Date(rec.timestamp))}",
                                 color = MutedText,
                                 fontSize = 11.sp
                             )
@@ -592,6 +669,8 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
 
     var whiteName by remember(settings.whitePlayerName) { mutableStateOf(settings.whitePlayerName) }
     var blackName by remember(settings.blackPlayerName) { mutableStateOf(settings.blackPlayerName) }
+    var p3Name by remember(settings.player3Name) { mutableStateOf(settings.player3Name) }
+    var p4Name by remember(settings.player4Name) { mutableStateOf(settings.player4Name) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -609,7 +688,7 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
     ) {
         Text("Tetapan CaturMY", color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
-        // Nama Pemain
+        // Nama Pemain (1-4)
         Card(
             colors = CardDefaults.cardColors(containerColor = CardSurface),
             border = BorderStroke(1.dp, BorderGray)
@@ -622,7 +701,7 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
                         whiteName = it
                         onSave(settings.copy(whitePlayerName = it))
                     },
-                    label = { Text("Pemain Putih") },
+                    label = { Text("Pemain 1 (Putih / Merah)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -632,7 +711,27 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
                         blackName = it
                         onSave(settings.copy(blackPlayerName = it))
                     },
-                    label = { Text("Pemain Hitam") },
+                    label = { Text("Pemain 2 (Hitam / Biru)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = p3Name,
+                    onValueChange = {
+                        p3Name = it
+                        onSave(settings.copy(player3Name = it))
+                    },
+                    label = { Text("Pemain 3 (Dam Ular - Hijau)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = p4Name,
+                    onValueChange = {
+                        p4Name = it
+                        onSave(settings.copy(player4Name = it))
+                    },
+                    label = { Text("Pemain 4 (Dam Ular - Kuning)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -684,7 +783,7 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Paparan & Audio", color = PureWhite, fontWeight = FontWeight.Bold)
-                SettingToggleRow("Mod Meja 180° (Tab/Meja)", settings.tabletopMode) {
+                SettingToggleRow("Mod Meja 180° (Catur)", settings.tabletopMode) {
                     onSave(settings.copy(tabletopMode = it))
                 }
                 SettingToggleRow("Efek Bunyi", settings.soundEnabled) {
@@ -693,10 +792,10 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
                 SettingToggleRow("Getaran Sentuhan", settings.vibrationEnabled) {
                     onSave(settings.copy(vibrationEnabled = it))
                 }
-                SettingToggleRow("Petunjuk Langkah Sah", settings.showLegalHints) {
+                SettingToggleRow("Petunjuk Langkah Sah (Catur)", settings.showLegalHints) {
                     onSave(settings.copy(showLegalHints = it))
                 }
-                SettingToggleRow("Koordinat Papan (a-h, 1-8)", settings.showCoordinates) {
+                SettingToggleRow("Koordinat Papan (Catur)", settings.showCoordinates) {
                     onSave(settings.copy(showCoordinates = it))
                 }
             }
@@ -739,7 +838,6 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
 
                 Button(
                     onClick = {
-                        // Semak izin pasang APK untuk Android 8+
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
                             !context.packageManager.canRequestPackageInstalls()
                         ) {
@@ -751,7 +849,6 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
                             return@Button
                         }
 
-                        // Minta izin notifikasi untuk Android 13+ supaya servis latar belakang lancar
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             ContextCompat.checkSelfPermission(
                                 context,

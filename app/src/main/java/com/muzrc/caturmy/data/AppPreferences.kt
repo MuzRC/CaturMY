@@ -7,8 +7,10 @@ import org.json.JSONObject
 data class AppSettings(
     val whitePlayerName: String = "Pemain Putih",
     val blackPlayerName: String = "Pemain Hitam",
+    val player3Name: String = "Pemain 3",
+    val player4Name: String = "Pemain 4",
     val timeControlMinutes: Int = 10, // 0 = Tiada Jam
-    val tabletopMode: Boolean = true, // Pusing buah lawan 180 darjah untuk main atas meja/tab
+    val tabletopMode: Boolean = true,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
     val showLegalHints: Boolean = true,
@@ -32,6 +34,8 @@ class AppPreferences(context: Context) {
         return AppSettings(
             whitePlayerName = prefs.getString("white_name", "Pemain Putih") ?: "Pemain Putih",
             blackPlayerName = prefs.getString("black_name", "Pemain Hitam") ?: "Pemain Hitam",
+            player3Name = prefs.getString("player3_name", "Pemain 3") ?: "Pemain 3",
+            player4Name = prefs.getString("player4_name", "Pemain 4") ?: "Pemain 4",
             timeControlMinutes = prefs.getInt("time_minutes", 10),
             tabletopMode = prefs.getBoolean("tabletop_mode", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
@@ -45,6 +49,8 @@ class AppPreferences(context: Context) {
         prefs.edit()
             .putString("white_name", s.whitePlayerName.trim().ifEmpty { "Pemain Putih" })
             .putString("black_name", s.blackPlayerName.trim().ifEmpty { "Pemain Hitam" })
+            .putString("player3_name", s.player3Name.trim().ifEmpty { "Pemain 3" })
+            .putString("player4_name", s.player4Name.trim().ifEmpty { "Pemain 4" })
             .putInt("time_minutes", s.timeControlMinutes)
             .putBoolean("tabletop_mode", s.tabletopMode)
             .putBoolean("sound_enabled", s.soundEnabled)
