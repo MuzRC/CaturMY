@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Ikon Raja Catur Putih Minimalis -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M51,24h6v7h7v6h-7v5c7,1 13,6 13,14c0,6 -4,11 -8,15h-16c-4,-4 -8,-9 -8,-15c0,-8 6,-13 13,-14v-5h-7v-6h7z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M37,74h34v6h-34z M33,82h42v6h-42z" />
+    <path
+        android:fillColor="#0E0E0E"
+        android:pathData="M46,56a4,4 0 1,0 8,0a4,4 0 1,0 -8,0 M54,56a4,4 0 1,0 8,0a4,4 0 1,0 -8,0" />
+</vector>
