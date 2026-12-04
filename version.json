@@ -1,10 +1,10 @@
 {
-  "versionCode": 4,
-  "versionName": "1.0.4",
-  "latestVersion": "1.0.4",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.4/CaturMY-v1.0.4-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.4/CaturMY-v1.0.4-signed.apk",
-  "size": 1174200,
-  "releaseNotes": "- feat: tambah game papan Dam Ular berwarna (2-4 pemain, dadu & bunyi)",
+  "versionCode": 6,
+  "versionName": "1.0.6",
+  "latestVersion": "1.0.6",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.6/CaturMY-v1.0.6-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.6/CaturMY-v1.0.6-signed.apk",
+  "size": 1223352,
+  "releaseNotes": "- feat: tambah Cari Kata dwibahasa (512 kata), tab Permainan & nama pemain peribadi setiap game",
   "updatedAt": "2026-12-04"
 }
