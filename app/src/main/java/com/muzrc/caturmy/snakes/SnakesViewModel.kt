@@ -29,12 +29,25 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
         startNewGame(playerCount = 2)
     }
 
-    fun refreshPlayerNames(settings: AppSettings) {
+    fun getStoredNames(): List<String> {
+        val s = prefs.loadSettings()
+        return listOf(s.snakesPlayer1Name, s.snakesPlayer2Name, s.snakesPlayer3Name, s.snakesPlayer4Name)
+    }
+
+    fun savePlayerNames(p1: String, p2: String, p3: String, p4: String) {
+        prefs.saveSnakesNames(p1, p2, p3, p4)
+        val settings = prefs.loadSettings()
         _uiState.update { state ->
             val updated = state.players.map { p ->
                 p.copy(name = resolvePlayerName(p.index, settings))
             }
-            state.copy(players = updated)
+            val activeName = updated.getOrNull(state.currentTurnIndex)?.name ?: ""
+            val updatedLog = if (state.winnerIndex == null && !state.isRolling && !state.isMoving && activeName.isNotEmpty()) {
+                "Giliran $activeName. Tekan Dadu!"
+            } else {
+                state.statusLog
+            }
+            state.copy(players = updated, statusLog = updatedLog)
         }
     }
 
@@ -74,7 +87,6 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
         rollJob = viewModelScope.launch {
             _uiState.update { it.copy(isRolling = true, statusLog = "Menggoncang dadu...") }
 
-            // Animasi guling dadu rawak
             repeat(7) {
                 _uiState.update { it.copy(diceValue = Random.nextInt(1, 7)) }
                 delay(55L)
@@ -84,7 +96,6 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
             val turnIdx = _uiState.value.currentTurnIndex
             val activePlayer = _uiState.value.players[turnIdx]
 
-            // Semak 3 kali angka 6 berturut-turut
             val nextSixCount = if (rolled == 6) _uiState.value.consecutiveSixes + 1 else 0
             if (nextSixCount >= 3) {
                 val nextTurn = (turnIdx + 1) % _uiState.value.playerCount
@@ -113,7 +124,6 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
                 )
             }
 
-            // Gerak langkah satu demi satu
             val path = SnakesEngine.calculateStepPath(activePlayer.position, rolled)
             var finalPos = activePlayer.position
             for (step in path) {
@@ -123,7 +133,6 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
                 delay(150L)
             }
 
-            // Semak Tangga atau Ular
             val ladder = SnakesEngine.ladderAt(finalPos)
             val snake = SnakesEngine.snakeAt(finalPos)
             var eventText = ""
@@ -144,7 +153,6 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
                 delay(220L)
             }
 
-            // Semak pemenang (tepat di petak 100)
             if (finalPos == 100) {
                 soundEngine.playGameOver(settings.soundEnabled, settings.vibrationEnabled)
                 val allNames = _uiState.value.players.joinToString(", ") { it.name }
@@ -168,7 +176,6 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
                 return@launch
             }
 
-            // Giliran seterusnya (dapat 6 = bonus baling lagi)
             if (rolled == 6) {
                 _uiState.update {
                     it.copy(
@@ -202,10 +209,10 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun resolvePlayerName(index: Int, settings: AppSettings): String {
         return when (index) {
-            0 -> settings.whitePlayerName
-            1 -> settings.blackPlayerName
-            2 -> settings.player3Name
-            else -> settings.player4Name
+            0 -> settings.snakesPlayer1Name
+            1 -> settings.snakesPlayer2Name
+            2 -> settings.snakesPlayer3Name
+            else -> settings.snakesPlayer4Name
         }
     }
 }

@@ -65,7 +65,6 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         val snap = current.snapshot
         if (snap.status.isGameOver() || current.pendingPromotionMove != null) return
 
-        // Jika sudah pilih buah dan tekan petak sasaran sah
         val matchingMove = current.legalMoves.firstOrNull { it.to == square }
         if (matchingMove != null) {
             if (ChessEngine.needsPromotion(matchingMove)) {
@@ -76,7 +75,6 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Pilih buah sendiri
         val piece = snap.board[square.row][square.col]
         if (piece != null && piece.color == snap.turn) {
             if (current.selectedSquare == square) {
@@ -198,14 +196,21 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         saveMatchResultIfNeeded(ended)
     }
 
+    fun saveChessPlayerNames(white: String, black: String) {
+        prefs.saveChessNames(white, black)
+        val refreshed = prefs.loadSettings()
+        _uiState.update { it.copy(settings = refreshed) }
+    }
+
     fun updateSettings(newSettings: AppSettings) {
         val oldTime = _uiState.value.settings.timeControlMinutes
         prefs.saveSettings(newSettings)
+        val latest = prefs.loadSettings()
         _uiState.update { state ->
-            val resetClocks = !state.clockStarted && oldTime != newSettings.timeControlMinutes
-            val ms = newSettings.timeControlMinutes * 60_000L
+            val resetClocks = !state.clockStarted && oldTime != latest.timeControlMinutes
+            val ms = latest.timeControlMinutes * 60_000L
             state.copy(
-                settings = newSettings,
+                settings = latest,
                 whiteTimeMillis = if (resetClocks) ms else state.whiteTimeMillis,
                 blackTimeMillis = if (resetClocks) ms else state.blackTimeMillis
             )
@@ -264,12 +269,12 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         recordSavedForCurrentGame = true
         val s = _uiState.value.settings
         val resultLabel = when (snap.status) {
-            GameStatus.CHECKMATE_WHITE_WINS -> "${s.whitePlayerName} Menang (Checkmate)"
-            GameStatus.CHECKMATE_BLACK_WINS -> "${s.blackPlayerName} Menang (Checkmate)"
-            GameStatus.TIMEOUT_WHITE_WINS -> "${s.whitePlayerName} Menang (Masa Tamat)"
-            GameStatus.TIMEOUT_BLACK_WINS -> "${s.blackPlayerName} Menang (Masa Tamat)"
-            GameStatus.RESIGN_WHITE_WINS -> "${s.whitePlayerName} Menang (Lawan Menyerah)"
-            GameStatus.RESIGN_BLACK_WINS -> "${s.blackPlayerName} Menang (Lawan Menyerah)"
+            GameStatus.CHECKMATE_WHITE_WINS -> "${s.chessWhiteName} Menang (Checkmate)"
+            GameStatus.CHECKMATE_BLACK_WINS -> "${s.chessBlackName} Menang (Checkmate)"
+            GameStatus.TIMEOUT_WHITE_WINS -> "${s.chessWhiteName} Menang (Masa Tamat)"
+            GameStatus.TIMEOUT_BLACK_WINS -> "${s.chessBlackName} Menang (Masa Tamat)"
+            GameStatus.RESIGN_WHITE_WINS -> "${s.chessWhiteName} Menang (Lawan Menyerah)"
+            GameStatus.RESIGN_BLACK_WINS -> "${s.chessBlackName} Menang (Lawan Menyerah)"
             GameStatus.STALEMATE -> "Seri (Stalemate)"
             GameStatus.DRAW_INSUFFICIENT_MATERIAL -> "Seri (Buah Tidak Mencukupi)"
             GameStatus.DRAW_FIFTY_MOVE -> "Seri (Peraturan 50 Langkah)"
@@ -278,8 +283,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
         val rec = MatchRecord(
             id = System.currentTimeMillis(),
-            whiteName = s.whitePlayerName,
-            blackName = s.blackPlayerName,
+            whiteName = "[Catur] ${s.chessWhiteName}",
+            blackName = s.chessBlackName,
             resultText = resultLabel,
             totalMoves = snap.moveHistory.size,
             timestamp = System.currentTimeMillis()

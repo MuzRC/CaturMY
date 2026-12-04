@@ -63,6 +63,22 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(70L)
     }
 
+    // Bunyi khas Cari Kata
+    fun playWordTick(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateWoodClick(baseFreq = 580.0, durationMs = 24, gain = 0.35))
+        if (vibrationEnabled) vibrate(8L)
+    }
+
+    fun playWordFound(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(587.33, 880.0), noteMs = 80, gain = 0.70))
+        if (vibrationEnabled) vibrate(30L)
+    }
+
+    fun playWordWrong(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateWoodClick(baseFreq = 140.0, durationMs = 80, gain = 0.50))
+        if (vibrationEnabled) vibrate(20L)
+    }
+
     private fun generateWoodClick(baseFreq: Double, durationMs: Int, gain: Double): ShortArray {
         val count = (sampleRate * durationMs) / 1000
         val out = ShortArray(count)

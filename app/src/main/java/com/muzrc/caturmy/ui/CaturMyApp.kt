@@ -31,11 +31,16 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Undo
@@ -69,6 +74,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -94,24 +100,36 @@ import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
 import com.muzrc.caturmy.updater.UpdateManager
+import com.muzrc.caturmy.wordsearch.WordSearchGameScreen
+import com.muzrc.caturmy.wordsearch.WordSearchViewModel
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
+private enum class ActiveGame {
+    CHESS,
+    SNAKES,
+    WORD_SEARCH
+}
+
 @Composable
 fun CaturMyApp(
     viewModel: ChessViewModel = viewModel(),
-    snakesViewModel: SnakesViewModel = viewModel()
+    snakesViewModel: SnakesViewModel = viewModel(),
+    wordSearchViewModel: WordSearchViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val snakesState by snakesViewModel.uiState.collectAsState()
+    val wordState by wordSearchViewModel.uiState.collectAsState()
+
+    // 0 = Permainan (Lobi), 1 = Main (Papan Aktif), 2 = Sejarah, 3 = Tetapan
     var selectedTab by remember { mutableIntStateOf(0) }
-    var selectedGame by remember { mutableIntStateOf(0) } // 0 = Catur, 1 = Dam Ular
+    var activeGame by remember { mutableStateOf(ActiveGame.CHESS) }
     var historyList by remember { mutableStateOf(uiState.matchHistory) }
 
-    LaunchedEffect(selectedTab, uiState.matchHistory, snakesState.winnerIndex) {
+    LaunchedEffect(selectedTab, uiState.matchHistory, snakesState.winnerIndex, wordState.isCompleted) {
         historyList = AppPreferences(context).loadHistory()
     }
 
@@ -132,22 +150,29 @@ fun CaturMyApp(
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
-                    icon = { Icon(Icons.Default.GridView, contentDescription = "Main") },
-                    label = { Text("Main") },
+                    icon = { Icon(Icons.Default.Apps, contentDescription = "Permainan") },
+                    label = { Text("Permainan", fontSize = 11.sp) },
                     colors = navColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 1,
                     onClick = { selectedTab = 1 },
-                    icon = { Icon(Icons.Default.History, contentDescription = "Sejarah") },
-                    label = { Text("Sejarah") },
+                    icon = { Icon(Icons.Default.PlayArrow, contentDescription = "Main") },
+                    label = { Text("Main", fontSize = 11.sp) },
                     colors = navColors
                 )
                 NavigationBarItem(
                     selected = selectedTab == 2,
                     onClick = { selectedTab = 2 },
+                    icon = { Icon(Icons.Default.History, contentDescription = "Sejarah") },
+                    label = { Text("Sejarah", fontSize = 11.sp) },
+                    colors = navColors
+                )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Tetapan") },
-                    label = { Text("Tetapan") },
+                    label = { Text("Tetapan", fontSize = 11.sp) },
                     colors = navColors
                 )
             }
@@ -159,54 +184,39 @@ fun CaturMyApp(
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
-                0 -> Column(modifier = Modifier.fillMaxSize()) {
-                    // Penukar Game: Catur (Hitam Putih) | Dam Ular (Berwarna)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(DeepSurface)
-                            .padding(horizontal = 12.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        GameModePill(
-                            label = "Catur",
-                            selected = selectedGame == 0,
-                            onClick = { selectedGame = 0 },
-                            modifier = Modifier.weight(1f)
-                        )
-                        GameModePill(
-                            label = "Dam Ular",
-                            selected = selectedGame == 1,
-                            onClick = { selectedGame = 1 },
-                            modifier = Modifier.weight(1f)
-                        )
+                0 -> GamesLobbyScreen(
+                    activeGame = activeGame,
+                    onSelectGame = { chosen ->
+                        activeGame = chosen
+                        selectedTab = 1
                     }
-
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (selectedGame == 0) {
-                            GameScreen(uiState = uiState, viewModel = viewModel)
-                        } else {
-                            SnakesGameScreen(
-                                uiState = snakesState,
-                                onRollDice = { snakesViewModel.rollDice() },
-                                onChangePlayerCount = { snakesViewModel.startNewGame(it) },
-                                onNewGame = { snakesViewModel.startNewGame() }
-                            )
-                        }
-                    }
+                )
+                1 -> when (activeGame) {
+                    ActiveGame.CHESS -> GameScreen(uiState = uiState, viewModel = viewModel)
+                    ActiveGame.SNAKES -> SnakesGameScreen(
+                        uiState = snakesState,
+                        storedNames = snakesViewModel.getStoredNames(),
+                        onRollDice = { snakesViewModel.rollDice() },
+                        onChangePlayerCount = { snakesViewModel.startNewGame(it) },
+                        onSaveNames = { p1, p2, p3, p4 -> snakesViewModel.savePlayerNames(p1, p2, p3, p4) },
+                        onNewGame = { snakesViewModel.startNewGame() }
+                    )
+                    ActiveGame.WORD_SEARCH -> WordSearchGameScreen(
+                        uiState = wordState,
+                        viewModel = wordSearchViewModel
+                    )
                 }
-                1 -> HistoryScreen(
+                2 -> HistoryScreen(
                     records = historyList,
                     onClear = {
                         viewModel.clearHistory()
                         historyList = emptyList()
                     }
                 )
-                2 -> SettingsScreen(
+                3 -> SettingsScreen(
                     settings = uiState.settings,
                     onSave = { newSettings ->
                         viewModel.updateSettings(newSettings)
-                        snakesViewModel.refreshPlayerNames(newSettings)
                     }
                 )
             }
@@ -215,26 +225,120 @@ fun CaturMyApp(
 }
 
 @Composable
-private fun GameModePill(
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
+private fun GamesLobbyScreen(
+    activeGame: ActiveGame,
+    onSelectGame: (ActiveGame) -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .background(if (selected) PureWhite else CardSurface, RoundedCornerShape(8.dp))
-            .border(1.dp, if (selected) PureWhite else BorderGray, RoundedCornerShape(8.dp))
-            .clickable { onClick() }
-            .padding(vertical = 7.dp),
-        contentAlignment = Alignment.Center
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureBlack)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        Text("CaturMY", color = PureWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(
-            text = label,
-            color = if (selected) PureBlack else PureWhite,
-            fontWeight = FontWeight.Bold,
+            text = "Pilih permainan papan offline untuk mula di telefon atau tab.",
+            color = MutedText,
             fontSize = 13.sp
         )
+
+        Spacer(modifier = Modifier.height(4.dp))
+
+        GameLobbyCard(
+            title = "Catur Klasik",
+            subtitle = "2 Pemain • Hitam Putih • Mod Meja 180° & Jam Catur",
+            badge = "2P",
+            icon = Icons.Default.GridView,
+            accentColor = PureWhite,
+            isActive = activeGame == ActiveGame.CHESS,
+            onClick = { onSelectGame(ActiveGame.CHESS) }
+        )
+
+        GameLobbyCard(
+            title = "Dam Ular Berwarna",
+            subtitle = "2 hingga 4 Pemain • Papan 10x10 • Dadu & Animasi",
+            badge = "2-4P",
+            icon = Icons.Default.Casino,
+            accentColor = Color(0xFF43A047),
+            isActive = activeGame == ActiveGame.SNAKES,
+            onClick = { onSelectGame(ActiveGame.SNAKES) }
+        )
+
+        GameLobbyCard(
+            title = "Cari Kata / Word Search",
+            subtitle = "Solo & 2P • Dwibahasa BM/EN • 512+ Perkataan & 8 Kategori",
+            badge = "1-2P",
+            icon = Icons.Default.Search,
+            accentColor = PureWhite,
+            isActive = activeGame == ActiveGame.WORD_SEARCH,
+            onClick = { onSelectGame(ActiveGame.WORD_SEARCH) }
+        )
+    }
+}
+
+@Composable
+private fun GameLobbyCard(
+    title: String,
+    subtitle: String,
+    badge: String,
+    icon: ImageVector,
+    accentColor: Color,
+    isActive: Boolean,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { onClick() },
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(if (isActive) 2.dp else 1.dp, if (isActive) PureWhite else BorderGray),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(52.dp)
+                    .background(DeepSurface, RoundedCornerShape(12.dp))
+                    .border(1.dp, accentColor, RoundedCornerShape(12.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(28.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = title,
+                        color = PureWhite,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 16.sp
+                    )
+                    Box(
+                        modifier = Modifier
+                            .background(DeepSurface, RoundedCornerShape(6.dp))
+                            .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                    ) {
+                        Text(badge, color = PureWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(text = subtitle, color = MutedText, fontSize = 12.sp)
+            }
+
+            Icon(Icons.Default.PlayArrow, contentDescription = "Main", tint = PureWhite)
+        }
     }
 }
 
@@ -242,6 +346,7 @@ private fun GameModePill(
 private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
     val snap = uiState.snapshot
     val settings = uiState.settings
+    var showChessNamesDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -281,13 +386,14 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     PlayerBanner(
-                        name = settings.blackPlayerName,
+                        name = settings.chessBlackName,
                         color = PieceColor.BLACK,
                         isActiveTurn = snap.turn == PieceColor.BLACK && !snap.status.isGameOver(),
                         timeMillis = uiState.blackTimeMillis,
                         showClock = settings.timeControlMinutes > 0,
                         captured = snap.capturedByBlack,
-                        rotate180 = false
+                        rotate180 = false,
+                        onEditName = { showChessNamesDialog = true }
                     )
 
                     StatusCard(snap.status, snap.turn, settings)
@@ -312,13 +418,14 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     Spacer(modifier = Modifier.height(8.dp))
 
                     PlayerBanner(
-                        name = settings.whitePlayerName,
+                        name = settings.chessWhiteName,
                         color = PieceColor.WHITE,
                         isActiveTurn = snap.turn == PieceColor.WHITE && !snap.status.isGameOver(),
                         timeMillis = uiState.whiteTimeMillis,
                         showClock = settings.timeControlMinutes > 0,
                         captured = snap.capturedByWhite,
-                        rotate180 = false
+                        rotate180 = false,
+                        onEditName = { showChessNamesDialog = true }
                     )
                 }
             }
@@ -329,13 +436,14 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 PlayerBanner(
-                    name = settings.blackPlayerName,
+                    name = settings.chessBlackName,
                     color = PieceColor.BLACK,
                     isActiveTurn = snap.turn == PieceColor.BLACK && !snap.status.isGameOver(),
                     timeMillis = uiState.blackTimeMillis,
                     showClock = settings.timeControlMinutes > 0,
                     captured = snap.capturedByBlack,
-                    rotate180 = settings.tabletopMode
+                    rotate180 = settings.tabletopMode,
+                    onEditName = { showChessNamesDialog = true }
                 )
 
                 StatusCard(snap.status, snap.turn, settings)
@@ -352,13 +460,14 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 )
 
                 PlayerBanner(
-                    name = settings.whitePlayerName,
+                    name = settings.chessWhiteName,
                     color = PieceColor.WHITE,
                     isActiveTurn = snap.turn == PieceColor.WHITE && !snap.status.isGameOver(),
                     timeMillis = uiState.whiteTimeMillis,
                     showClock = settings.timeControlMinutes > 0,
                     captured = snap.capturedByWhite,
-                    rotate180 = false
+                    rotate180 = false,
+                    onEditName = { showChessNamesDialog = true }
                 )
 
                 ActionButtonsRow(
@@ -371,6 +480,18 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 )
             }
         }
+    }
+
+    if (showChessNamesDialog) {
+        ChessNamesDialog(
+            whiteName = settings.chessWhiteName,
+            blackName = settings.chessBlackName,
+            onDismiss = { showChessNamesDialog = false },
+            onSave = { w, b ->
+                viewModel.saveChessPlayerNames(w, b)
+                showChessNamesDialog = false
+            }
+        )
     }
 
     if (uiState.pendingPromotionMove != null) {
@@ -408,6 +529,54 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
 }
 
 @Composable
+private fun ChessNamesDialog(
+    whiteName: String,
+    blackName: String,
+    onDismiss: () -> Unit,
+    onSave: (String, String) -> Unit
+) {
+    var white by remember { mutableStateOf(whiteName) }
+    var black by remember { mutableStateOf(blackName) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = { Text("Nama Pemain (Catur)", color = PureWhite, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = white,
+                    onValueChange = { white = it },
+                    label = { Text("Pemain Putih") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = black,
+                    onValueChange = { black = it },
+                    label = { Text("Pemain Hitam") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(white, black) },
+                colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
+            ) {
+                Text("Simpan", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = MutedText)
+            }
+        }
+    )
+}
+
+@Composable
 private fun PlayerBanner(
     name: String,
     color: PieceColor,
@@ -415,13 +584,15 @@ private fun PlayerBanner(
     timeMillis: Long,
     showClock: Boolean,
     captured: List<ChessPiece>,
-    rotate180: Boolean
+    rotate180: Boolean,
+    onEditName: () -> Unit
 ) {
     val borderColor = if (isActiveTurn) PureWhite else BorderGray
     Card(
         modifier = Modifier
             .fillMaxWidth()
-            .rotate(if (rotate180) 180f else 0f),
+            .rotate(if (rotate180) 180f else 0f)
+            .clickable { onEditName() },
         colors = CardDefaults.cardColors(containerColor = CardSurface),
         border = BorderStroke(if (isActiveTurn) 2.dp else 1.dp, borderColor),
         shape = RoundedCornerShape(10.dp)
@@ -452,6 +623,13 @@ private fun PlayerBanner(
                         fontSize = 15.sp,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(
+                        Icons.Default.Edit,
+                        contentDescription = "Sunting Nama",
+                        tint = MutedText,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
                 if (captured.isNotEmpty()) {
@@ -493,19 +671,19 @@ private fun PlayerBanner(
 private fun StatusCard(status: GameStatus, turn: PieceColor, settings: AppSettings) {
     val text = when (status) {
         GameStatus.PLAYING -> {
-            val activeName = if (turn == PieceColor.WHITE) settings.whitePlayerName else settings.blackPlayerName
+            val activeName = if (turn == PieceColor.WHITE) settings.chessWhiteName else settings.chessBlackName
             "Giliran: $activeName"
         }
         GameStatus.CHECK -> {
-            val activeName = if (turn == PieceColor.WHITE) settings.whitePlayerName else settings.blackPlayerName
+            val activeName = if (turn == PieceColor.WHITE) settings.chessWhiteName else settings.chessBlackName
             "CHECK! Giliran $activeName"
         }
-        GameStatus.CHECKMATE_WHITE_WINS -> "CHECKMATE! ${settings.whitePlayerName} Menang"
-        GameStatus.CHECKMATE_BLACK_WINS -> "CHECKMATE! ${settings.blackPlayerName} Menang"
-        GameStatus.TIMEOUT_WHITE_WINS -> "MASA TAMAT! ${settings.whitePlayerName} Menang"
-        GameStatus.TIMEOUT_BLACK_WINS -> "MASA TAMAT! ${settings.blackPlayerName} Menang"
-        GameStatus.RESIGN_WHITE_WINS -> "${settings.whitePlayerName} Menang (Lawan Menyerah)"
-        GameStatus.RESIGN_BLACK_WINS -> "${settings.blackPlayerName} Menang (Lawan Menyerah)"
+        GameStatus.CHECKMATE_WHITE_WINS -> "CHECKMATE! ${settings.chessWhiteName} Menang"
+        GameStatus.CHECKMATE_BLACK_WINS -> "CHECKMATE! ${settings.chessBlackName} Menang"
+        GameStatus.TIMEOUT_WHITE_WINS -> "MASA TAMAT! ${settings.chessWhiteName} Menang"
+        GameStatus.TIMEOUT_BLACK_WINS -> "MASA TAMAT! ${settings.chessBlackName} Menang"
+        GameStatus.RESIGN_WHITE_WINS -> "${settings.chessWhiteName} Menang (Lawan Menyerah)"
+        GameStatus.RESIGN_BLACK_WINS -> "${settings.chessBlackName} Menang (Lawan Menyerah)"
         GameStatus.STALEMATE -> "SERI (Stalemate)"
         GameStatus.DRAW_INSUFFICIENT_MATERIAL -> "SERI (Buah Tidak Mencukupi)"
         GameStatus.DRAW_FIFTY_MOVE -> "SERI (50 Langkah)"
@@ -650,7 +828,7 @@ private fun HistoryScreen(records: List<MatchRecord>, onClear: () -> Unit) {
                             Text(text = rec.resultText, color = PureWhite, fontSize = 13.sp)
                             Spacer(modifier = Modifier.height(2.dp))
                             Text(
-                                text = "${rec.totalMoves} giliran/langkah  •  ${df.format(Date(rec.timestamp))}",
+                                text = "${rec.totalMoves} giliran/kata  •  ${df.format(Date(rec.timestamp))}",
                                 color = MutedText,
                                 fontSize = 11.sp
                             )
@@ -666,11 +844,6 @@ private fun HistoryScreen(records: List<MatchRecord>, onClear: () -> Unit) {
 private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit) {
     val context = LocalContext.current
     val updateState by UpdateManager.state.collectAsState()
-
-    var whiteName by remember(settings.whitePlayerName) { mutableStateOf(settings.whitePlayerName) }
-    var blackName by remember(settings.blackPlayerName) { mutableStateOf(settings.blackPlayerName) }
-    var p3Name by remember(settings.player3Name) { mutableStateOf(settings.player3Name) }
-    var p4Name by remember(settings.player4Name) { mutableStateOf(settings.player4Name) }
 
     val notifPermissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
@@ -688,54 +861,17 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
     ) {
         Text("Tetapan CaturMY", color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
-        // Nama Pemain (1-4)
+        // Nota ringkas profil nama peribadi dalam setiap game
         Card(
-            colors = CardDefaults.cardColors(containerColor = CardSurface),
+            colors = CardDefaults.cardColors(containerColor = DeepSurface),
             border = BorderStroke(1.dp, BorderGray)
         ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Nama Pemain", color = PureWhite, fontWeight = FontWeight.Bold)
-                OutlinedTextField(
-                    value = whiteName,
-                    onValueChange = {
-                        whiteName = it
-                        onSave(settings.copy(whitePlayerName = it))
-                    },
-                    label = { Text("Pemain 1 (Putih / Merah)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = blackName,
-                    onValueChange = {
-                        blackName = it
-                        onSave(settings.copy(blackPlayerName = it))
-                    },
-                    label = { Text("Pemain 2 (Hitam / Biru)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = p3Name,
-                    onValueChange = {
-                        p3Name = it
-                        onSave(settings.copy(player3Name = it))
-                    },
-                    label = { Text("Pemain 3 (Dam Ular - Hijau)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = p4Name,
-                    onValueChange = {
-                        p4Name = it
-                        onSave(settings.copy(player4Name = it))
-                    },
-                    label = { Text("Pemain 4 (Dam Ular - Kuning)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            Text(
+                text = "Tip: Nama pemain kini ditetapkan secara peribadi terus di dalam setiap permainan (tekan nama pemain atau ikon pensel di skrin game).",
+                color = MutedText,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(12.dp)
+            )
         }
 
         // Masa Jam Catur
@@ -776,7 +912,7 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
             }
         }
 
-        // Kawalan Permainan
+        // Kawalan Permainan & Audio
         Card(
             colors = CardDefaults.cardColors(containerColor = CardSurface),
             border = BorderStroke(1.dp, BorderGray)

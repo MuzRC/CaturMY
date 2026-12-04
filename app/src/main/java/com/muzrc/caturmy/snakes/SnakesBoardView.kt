@@ -22,14 +22,22 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
@@ -52,27 +60,30 @@ import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
 import kotlin.math.hypot
 
-// Palet warna cerah & ceria khas untuk papan Dam Ular
 private val TilePalette = listOf(
-    Color(0xFFFFF8E1), // Krim Kuning
-    Color(0xFFE3F2FD), // Biru Lembut
-    Color(0xFFE8F5E9), // Hijau Pudina
-    Color(0xFFFCE4EC), // Merah Jambu Lembut
-    Color(0xFFF3E5F5)  // Ungu Lembut
+    Color(0xFFFFF8E1),
+    Color(0xFFE3F2FD),
+    Color(0xFFE8F5E9),
+    Color(0xFFFCE4EC),
+    Color(0xFFF3E5F5)
 )
 
 @Composable
 fun SnakesGameScreen(
     uiState: SnakesUiState,
+    storedNames: List<String>,
     onRollDice: () -> Unit,
     onChangePlayerCount: (Int) -> Unit,
+    onSaveNames: (String, String, String, String) -> Unit,
     onNewGame: () -> Unit
 ) {
+    var showNameDialog by remember { mutableStateOf(false) }
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
             .background(PureBlack)
-            .padding(horizontal = 10.dp, vertical = 6.dp)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
         val isTabletLandscape = maxWidth > maxHeight && maxWidth >= 600.dp
 
@@ -103,6 +114,7 @@ fun SnakesGameScreen(
                     PlayerCountSelector(
                         currentCount = uiState.playerCount,
                         onSelect = onChangePlayerCount,
+                        onEditNames = { showNameDialog = true },
                         onNewGame = onNewGame
                     )
 
@@ -133,6 +145,7 @@ fun SnakesGameScreen(
                 PlayerCountSelector(
                     currentCount = uiState.playerCount,
                     onSelect = onChangePlayerCount,
+                    onEditNames = { showNameDialog = true },
                     onNewGame = onNewGame
                 )
 
@@ -160,12 +173,25 @@ fun SnakesGameScreen(
             }
         }
     }
+
+    if (showNameDialog) {
+        SnakesNamesDialog(
+            initialNames = storedNames,
+            playerCount = uiState.playerCount,
+            onDismiss = { showNameDialog = false },
+            onSave = { p1, p2, p3, p4 ->
+                onSaveNames(p1, p2, p3, p4)
+                showNameDialog = false
+            }
+        )
+    }
 }
 
 @Composable
 private fun PlayerCountSelector(
     currentCount: Int,
     onSelect: (Int) -> Unit,
+    onEditNames: () -> Unit,
     onNewGame: () -> Unit
 ) {
     Row(
@@ -181,7 +207,7 @@ private fun PlayerCountSelector(
                         .background(if (selected) PureWhite else CardSurface, RoundedCornerShape(8.dp))
                         .border(1.dp, BorderGray, RoundedCornerShape(8.dp))
                         .clickable { onSelect(count) }
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 12.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = "${count}P",
@@ -193,16 +219,97 @@ private fun PlayerCountSelector(
             }
         }
 
-        Button(
-            onClick = onNewGame,
-            colors = ButtonDefaults.buttonColors(containerColor = CardSurface, contentColor = PureWhite),
-            border = BorderStroke(1.dp, BorderGray)
-        ) {
-            Icon(Icons.Default.Refresh, contentDescription = "Mula Baru", modifier = Modifier.size(16.dp))
-            Spacer(modifier = Modifier.width(6.dp))
-            Text("Baru", fontSize = 12.sp)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(36.dp)
+                    .background(CardSurface, RoundedCornerShape(8.dp))
+                    .border(1.dp, BorderGray, RoundedCornerShape(8.dp))
+                    .clickable { onEditNames() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.Edit, contentDescription = "Nama Pemain", tint = PureWhite, modifier = Modifier.size(16.dp))
+            }
+
+            Button(
+                onClick = onNewGame,
+                colors = ButtonDefaults.buttonColors(containerColor = CardSurface, contentColor = PureWhite),
+                border = BorderStroke(1.dp, BorderGray)
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Mula Baru", modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Baru", fontSize = 12.sp)
+            }
         }
     }
+}
+
+@Composable
+private fun SnakesNamesDialog(
+    initialNames: List<String>,
+    playerCount: Int,
+    onDismiss: () -> Unit,
+    onSave: (String, String, String, String) -> Unit
+) {
+    var p1 by remember { mutableStateOf(initialNames.getOrElse(0) { "Pemain 1" }) }
+    var p2 by remember { mutableStateOf(initialNames.getOrElse(1) { "Pemain 2" }) }
+    var p3 by remember { mutableStateOf(initialNames.getOrElse(2) { "Pemain 3" }) }
+    var p4 by remember { mutableStateOf(initialNames.getOrElse(3) { "Pemain 4" }) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = { Text("Nama Pemain (Dam Ular)", color = PureWhite, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = p1,
+                    onValueChange = { p1 = it },
+                    label = { Text("Pemain 1 (Merah)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = p2,
+                    onValueChange = { p2 = it },
+                    label = { Text("Pemain 2 (Biru)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (playerCount >= 3) {
+                    OutlinedTextField(
+                        value = p3,
+                        onValueChange = { p3 = it },
+                        label = { Text("Pemain 3 (Hijau)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+                if (playerCount >= 4) {
+                    OutlinedTextField(
+                        value = p4,
+                        onValueChange = { p4 = it },
+                        label = { Text("Pemain 4 (Kuning)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(p1, p2, p3, p4) },
+                colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
+            ) {
+                Text("Simpan", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = MutedText)
+            }
+        }
+    )
 }
 
 @Composable
@@ -395,7 +502,6 @@ fun SnakesBoardCanvas(
     ) {
         val tileSize = maxWidth / 10
 
-        // 1. Grid 10x10 Berwarna + Nombor Petak
         Column(modifier = Modifier.fillMaxSize()) {
             for (row in 0..9) {
                 Row(modifier = Modifier.weight(1f)) {
@@ -407,8 +513,8 @@ fun SnakesBoardCanvas(
                             rowFromBottom * 10 + (9 - col) + 1
                         }
                         val tileColor = when (num) {
-                            100 -> Color(0xFFFFD54F) // Emas Petak 100
-                            1 -> Color(0xFFC8E6C9)   // Hijau Mula
+                            100 -> Color(0xFFFFD54F)
+                            1 -> Color(0xFFC8E6C9)
                             else -> TilePalette[(row * 3 + col) % TilePalette.size]
                         }
 
@@ -432,7 +538,6 @@ fun SnakesBoardCanvas(
             }
         }
 
-        // 2. Lukisan Tangga, Ular & Token Pemain di atas papan
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cellW = size.width / 10f
             val cellH = size.height / 10f
@@ -442,17 +547,14 @@ fun SnakesBoardCanvas(
                 return Offset(c * cellW + cellW / 2f, r * cellH + cellH / 2f)
             }
 
-            // Lukis semua tangga
             SnakesEngine.ladders.forEach { ladder ->
                 drawLadder(centerOf(ladder.start), centerOf(ladder.end), ladder.color, cellW)
             }
 
-            // Lukis semua ular
             SnakesEngine.snakes.forEach { snake ->
                 drawSnake(centerOf(snake.start), centerOf(snake.end), snake.color, cellW)
             }
 
-            // Lukis token pemain (susun offset jika berkongsi petak sama)
             val grouped = players.groupBy { it.position }
             grouped.forEach { (pos, group) ->
                 val baseCenter = centerOf(pos)
@@ -468,7 +570,6 @@ fun SnakesBoardCanvas(
                         }
                     }
                     val c = baseCenter + offset
-                    // Bayang & lingkaran putih
                     drawCircle(Color(0x55000000), radius = tokenR + 2f, center = c + Offset(1.5f, 2f))
                     drawCircle(PureWhite, radius = tokenR + 2f, center = c)
                     drawCircle(player.color, radius = tokenR, center = c)
@@ -527,7 +628,6 @@ private fun DrawScope.drawSnake(head: Offset, tail: Offset, color: Color, cellW:
     drawPath(bodyPath, color, style = Stroke(width = bodyWidth, cap = StrokeCap.Round))
     drawPath(bodyPath, Color(0x55FFFFFF), style = Stroke(width = bodyWidth * 0.35f, cap = StrokeCap.Round))
 
-    // Kepala ular + mata
     val headR = cellW * 0.22f
     drawCircle(color, radius = headR, center = head)
     val eyeR = headR * 0.26f

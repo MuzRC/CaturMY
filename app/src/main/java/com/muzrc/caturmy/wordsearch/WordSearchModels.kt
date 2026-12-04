@@ -1,0 +1,66 @@
+package com.muzrc.caturmy.wordsearch
+
+enum class WordLanguage(val code: String) {
+    BM("BM"),
+    EN("EN")
+}
+
+enum class WordGameMode {
+    SOLO,
+    DUAL
+}
+
+enum class WordDifficulty(val gridSize: Int, val targetWords: Int, val labelBm: String, val labelEn: String) {
+    EASY(8, 7, "8x8", "8x8"),
+    MEDIUM(10, 10, "10x10", "10x10"),
+    HARD(12, 13, "12x12", "12x12")
+}
+
+enum class WordCategory(val labelBm: String, val labelEn: String) {
+    MIX("Campur Semua", "Random Mix"),
+    ANIMALS("Haiwan", "Animals"),
+    FOOD("Makanan & Buah", "Food & Fruits"),
+    PLACES("Tempat Sabah & MY", "World Places"),
+    SPORTS("Sukan", "Sports"),
+    NATURE("Alam & Cuaca", "Nature"),
+    OBJECTS("Objek Harian", "Home Objects"),
+    VEHICLES("Kenderaan & Kerja", "Vehicles & Jobs"),
+    TECH("Sains & Tech", "Science & Tech");
+
+    fun displayName(lang: WordLanguage): String = if (lang == WordLanguage.BM) labelBm else labelEn
+}
+
+data class GridCell(val row: Int, val col: Int)
+
+data class PlacedWord(
+    val word: String,
+    val cells: List<GridCell>
+)
+
+data class FoundWord(
+    val word: String,
+    val cells: List<GridCell>,
+    val foundByPlayer: Int // 0 = Solo / Pemain 1, 1 = Pemain 2
+)
+
+data class WordSearchUiState(
+    val language: WordLanguage = WordLanguage.BM,
+    val mode: WordGameMode = WordGameMode.SOLO,
+    val difficulty: WordDifficulty = WordDifficulty.MEDIUM,
+    val category: WordCategory = WordCategory.MIX,
+    val grid: List<List<Char>> = emptyList(),
+    val placedWords: List<PlacedWord> = emptyList(),
+    val foundWords: List<FoundWord> = emptyList(),
+    val currentSelection: List<GridCell> = emptyList(),
+    val hintCell: GridCell? = null,
+    val soloPlayerName: String = "Pemain Solo",
+    val player1Name: String = "Pemain 1",
+    val player2Name: String = "Pemain 2",
+    val activePlayerIndex: Int = 0, // 0 = P1, 1 = P2 (untuk mod DUAL)
+    val player1Score: Int = 0,
+    val player2Score: Int = 0,
+    val elapsedSeconds: Int = 0,
+    val hintsUsed: Int = 0,
+    val isCompleted: Boolean = false,
+    val statusText: String = "Sapu jari pada huruf untuk cari kata."
+)
