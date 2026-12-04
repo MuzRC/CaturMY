@@ -1,10 +1,10 @@
 {
-  "versionCode": 2,
-  "versionName": "1.0.2",
-  "latestVersion": "1.0.2",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.2/CaturMY-v1.0.2-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.2/CaturMY-v1.0.2-signed.apk",
-  "size": 1157816,
-  "releaseNotes": "- feat: bina aplikasi CaturMY v1 (Offline Pass & Play, Tab, Tema Hitam Putih, Updater)\n- Initial commit",
+  "versionCode": 4,
+  "versionName": "1.0.4",
+  "latestVersion": "1.0.4",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.4/CaturMY-v1.0.4-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.4/CaturMY-v1.0.4-signed.apk",
+  "size": 1174200,
+  "releaseNotes": "- feat: tambah game papan Dam Ular berwarna (2-4 pemain, dadu & bunyi)",
   "updatedAt": "2026-12-04"
 }
