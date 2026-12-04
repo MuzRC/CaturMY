@@ -4,6 +4,12 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+object GameTypes {
+    const val CHESS = "CHESS"
+    const val SNAKES = "SNAKES"
+    const val WORD_SEARCH = "WORD_SEARCH"
+}
+
 data class AppSettings(
     // Nama pemain khas Catur
     val chessWhiteName: String = "Pemain Putih",
@@ -17,7 +23,7 @@ data class AppSettings(
     val wordSoloName: String = "Pemain Solo",
     val wordPlayer1Name: String = "Pemain 1",
     val wordPlayer2Name: String = "Pemain 2",
-    // Tetapan umum aplikasi
+    // Tetapan umum & tetapan Catur
     val timeControlMinutes: Int = 10, // 0 = Tiada Jam
     val tabletopMode: Boolean = true,
     val soundEnabled: Boolean = true,
@@ -25,13 +31,13 @@ data class AppSettings(
     val showLegalHints: Boolean = true,
     val showCoordinates: Boolean = true
 ) {
-    // Kekalkan alias untuk keserasian
     val whitePlayerName: String get() = chessWhiteName
     val blackPlayerName: String get() = chessBlackName
 }
 
 data class MatchRecord(
     val id: Long,
+    val gameType: String = GameTypes.CHESS,
     val whiteName: String,
     val blackName: String,
     val resultText: String,
@@ -125,10 +131,18 @@ class AppPreferences(context: Context) {
             val list = mutableListOf<MatchRecord>()
             for (i in 0 until arr.length()) {
                 val o = arr.getJSONObject(i)
+                val whiteName = o.optString("whiteName", "Putih")
+                val storedType = o.optString("gameType", "")
+                val resolvedType = if (storedType.isNotBlank()) {
+                    storedType
+                } else {
+                    inferGameType(whiteName)
+                }
                 list.add(
                     MatchRecord(
                         id = o.optLong("id", i.toLong()),
-                        whiteName = o.optString("whiteName", "Putih"),
+                        gameType = resolvedType,
+                        whiteName = whiteName,
                         blackName = o.optString("blackName", "Hitam"),
                         resultText = o.optString("resultText", "-"),
                         totalMoves = o.optInt("totalMoves", 0),
@@ -145,11 +159,24 @@ class AppPreferences(context: Context) {
     fun addMatchRecord(record: MatchRecord) {
         val current = loadHistory().toMutableList()
         current.add(0, record)
-        val trimmed = current.take(50)
+        saveHistoryList(current.take(100))
+    }
+
+    fun clearHistoryForGame(gameType: String) {
+        val remaining = loadHistory().filter { it.gameType != gameType }
+        saveHistoryList(remaining)
+    }
+
+    fun clearHistory() {
+        prefs.edit().putString("match_history_json", "[]").apply()
+    }
+
+    private fun saveHistoryList(records: List<MatchRecord>) {
         val arr = JSONArray()
-        for (item in trimmed) {
+        for (item in records) {
             val o = JSONObject()
             o.put("id", item.id)
+            o.put("gameType", item.gameType)
             o.put("whiteName", item.whiteName)
             o.put("blackName", item.blackName)
             o.put("resultText", item.resultText)
@@ -160,7 +187,11 @@ class AppPreferences(context: Context) {
         prefs.edit().putString("match_history_json", arr.toString()).apply()
     }
 
-    fun clearHistory() {
-        prefs.edit().putString("match_history_json", "[]").apply()
+    private fun inferGameType(whiteName: String): String {
+        return when {
+            whiteName.startsWith("[Dam Ular]") -> GameTypes.SNAKES
+            whiteName.startsWith("[Cari Kata]") || whiteName.startsWith("[Word Search]") -> GameTypes.WORD_SEARCH
+            else -> GameTypes.CHESS
+        }
     }
 }

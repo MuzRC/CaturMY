@@ -13,6 +13,7 @@ import com.muzrc.caturmy.chess.PieceType
 import com.muzrc.caturmy.chess.Square
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
+import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -217,6 +218,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun clearHistoryForGame(gameType: String) {
+        prefs.clearHistoryForGame(gameType)
+        _uiState.update { it.copy(matchHistory = prefs.loadHistory()) }
+    }
+
     fun clearHistory() {
         prefs.clearHistory()
         _uiState.update { it.copy(matchHistory = emptyList()) }
@@ -283,7 +289,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         }
         val rec = MatchRecord(
             id = System.currentTimeMillis(),
-            whiteName = "[Catur] ${s.chessWhiteName}",
+            gameType = GameTypes.CHESS,
+            whiteName = s.chessWhiteName,
             blackName = s.chessBlackName,
             resultText = resultLabel,
             totalMoves = snap.moveHistory.size,

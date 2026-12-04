@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.muzrc.caturmy.audio.ChessSoundEngine
 import com.muzrc.caturmy.data.AppPreferences
+import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -13,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.util.Locale
 
 class WordSearchViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -153,7 +155,6 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
         val s = prefs.loadSettings()
         val foundSet = state.foundWords.map { it.word }.toSet()
 
-        // Semak jika sel yang disapu padan dengan mana-mana perkataan (depan atau terbalik)
         val matched = state.placedWords.firstOrNull { pw ->
             !foundSet.contains(pw.word) && (pw.cells == selection || pw.cells.reversed() == selection)
         }
@@ -216,7 +217,6 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
                 }
             }
         } else {
-            // Sapuan tidak padan
             soundEngine.playWordWrong(s.soundEnabled, s.vibrationEnabled)
             if (state.mode == WordGameMode.DUAL) {
                 val nextTurn = if (state.activePlayerIndex == 0) 1 else 0
@@ -296,14 +296,15 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun saveHistoryRecord(state: WordSearchUiState, p1Score: Int, p2Score: Int, wordCount: Int) {
-        val tag = if (state.language == WordLanguage.BM) "[Cari Kata]" else "[Word Search]"
+        val langTag = state.language.code
         val catName = state.category.displayName(state.language)
         val timeStr = formatDuration(state.elapsedSeconds)
 
         val record = if (state.mode == WordGameMode.SOLO) {
             MatchRecord(
                 id = System.currentTimeMillis(),
-                whiteName = "$tag ${state.soloPlayerName}",
+                gameType = GameTypes.WORD_SEARCH,
+                whiteName = "${state.soloPlayerName} (Solo • $langTag)",
                 blackName = "$catName (${state.difficulty.labelBm})",
                 resultText = "Tamat $wordCount kata dalam $timeStr (Hint: ${state.hintsUsed})",
                 totalMoves = wordCount,
@@ -317,9 +318,10 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
             }
             MatchRecord(
                 id = System.currentTimeMillis(),
-                whiteName = "$tag ${state.player1Name}",
-                blackName = state.player2Name,
-                resultText = "$winnerLabel • $catName",
+                gameType = GameTypes.WORD_SEARCH,
+                whiteName = "${state.player1Name} vs ${state.player2Name}",
+                blackName = "$catName ($langTag)",
+                resultText = winnerLabel,
                 totalMoves = wordCount,
                 timestamp = System.currentTimeMillis()
             )
@@ -346,7 +348,7 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
     private fun formatDuration(sec: Int): String {
         val m = sec / 60
         val s = sec % 60
-        return String.format("%02d:%02d", m, s)
+        return String.format(Locale.US, "%02d:%02d", m, s)
     }
 
     override fun onCleared() {

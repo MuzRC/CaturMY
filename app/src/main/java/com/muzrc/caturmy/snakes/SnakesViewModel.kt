@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.muzrc.caturmy.audio.ChessSoundEngine
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
+import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -159,7 +160,8 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
                 prefs.addMatchRecord(
                     MatchRecord(
                         id = System.currentTimeMillis(),
-                        whiteName = "[Dam Ular] ${_uiState.value.playerCount} Pemain",
+                        gameType = GameTypes.SNAKES,
+                        whiteName = "${_uiState.value.playerCount} Pemain",
                         blackName = allNames,
                         resultText = "${activePlayer.name} Menang (Tamat Petak 100)",
                         totalMoves = _uiState.value.totalTurns,

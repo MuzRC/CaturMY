@@ -8,6 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -33,11 +35,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Casino
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
@@ -90,6 +95,7 @@ import com.muzrc.caturmy.chess.PieceColor
 import com.muzrc.caturmy.chess.PieceType
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
+import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
 import com.muzrc.caturmy.snakes.SnakesGameScreen
 import com.muzrc.caturmy.snakes.SnakesViewModel
@@ -208,9 +214,9 @@ fun CaturMyApp(
                 }
                 2 -> HistoryScreen(
                     records = historyList,
-                    onClear = {
-                        viewModel.clearHistory()
-                        historyList = emptyList()
+                    onClearGame = { gameType ->
+                        viewModel.clearHistoryForGame(gameType)
+                        historyList = AppPreferences(context).loadHistory()
                     }
                 )
                 3 -> SettingsScreen(
@@ -322,15 +328,25 @@ private fun GameLobbyCard(
                         text = title,
                         color = PureWhite,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        fontSize = 15.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
                     Box(
                         modifier = Modifier
                             .background(DeepSurface, RoundedCornerShape(6.dp))
                             .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                            .padding(horizontal = 7.dp, vertical = 2.dp)
                     ) {
-                        Text(badge, color = PureWhite, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            text = badge,
+                            color = PureWhite,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
                 Spacer(modifier = Modifier.height(4.dp))
@@ -347,6 +363,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
     val snap = uiState.snapshot
     val settings = uiState.settings
     var showChessNamesDialog by remember { mutableStateOf(false) }
+    var showChessSettingsDialog by remember { mutableStateOf(false) }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -412,6 +429,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                         onUndo = { viewModel.undoLastMove() },
                         onDraw = { viewModel.declareDraw() },
                         onResign = { viewModel.resignCurrentPlayer() },
+                        onSettings = { showChessSettingsDialog = true },
                         onNewGame = { viewModel.newGame() }
                     )
 
@@ -476,6 +494,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     onUndo = { viewModel.undoLastMove() },
                     onDraw = { viewModel.declareDraw() },
                     onResign = { viewModel.resignCurrentPlayer() },
+                    onSettings = { showChessSettingsDialog = true },
                     onNewGame = { viewModel.newGame() }
                 )
             }
@@ -491,6 +510,14 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 viewModel.saveChessPlayerNames(w, b)
                 showChessNamesDialog = false
             }
+        )
+    }
+
+    if (showChessSettingsDialog) {
+        ChessSettingsDialog(
+            settings = settings,
+            onDismiss = { showChessSettingsDialog = false },
+            onUpdate = { viewModel.updateSettings(it) }
         )
     }
 
@@ -526,6 +553,74 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
             confirmButton = {}
         )
     }
+}
+
+@Composable
+private fun ChessSettingsDialog(
+    settings: AppSettings,
+    onDismiss: () -> Unit,
+    onUpdate: (AppSettings) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = { Text("Tetapan Catur", color = PureWhite, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Jam Catur (Minit)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    val options = listOf(0, 3, 5, 10, 15, 30)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        options.forEach { mins ->
+                            val selected = settings.timeControlMinutes == mins
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        if (selected) PureWhite else DeepSurface,
+                                        RoundedCornerShape(6.dp)
+                                    )
+                                    .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
+                                    .clickable { onUpdate(settings.copy(timeControlMinutes = mins)) }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = if (mins == 0) "Off" else "${mins}m",
+                                    color = if (selected) PureBlack else PureWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = BorderGray)
+
+                SettingToggleRow("Mod Meja 180°", settings.tabletopMode) {
+                    onUpdate(settings.copy(tabletopMode = it))
+                }
+                SettingToggleRow("Petunjuk Langkah Sah", settings.showLegalHints) {
+                    onUpdate(settings.copy(showLegalHints = it))
+                }
+                SettingToggleRow("Koordinat Papan", settings.showCoordinates) {
+                    onUpdate(settings.copy(showCoordinates = it))
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = onDismiss,
+                colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
+            ) {
+                Text("Tutup", fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }
 
 @Composable
@@ -738,16 +833,18 @@ private fun ActionButtonsRow(
     onUndo: () -> Unit,
     onDraw: () -> Unit,
     onResign: () -> Unit,
+    onSettings: () -> Unit,
     onNewGame: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         OutlinedButton(
             onClick = onUndo,
             enabled = canUndo,
             modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(0.dp),
             border = BorderStroke(1.dp, BorderGray),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
@@ -757,6 +854,7 @@ private fun ActionButtonsRow(
             onClick = onDraw,
             enabled = !isGameOver,
             modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(0.dp),
             border = BorderStroke(1.dp, BorderGray),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
@@ -766,14 +864,25 @@ private fun ActionButtonsRow(
             onClick = onResign,
             enabled = !isGameOver,
             modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(0.dp),
             border = BorderStroke(1.dp, BorderGray),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Flag, contentDescription = "Menyerah", modifier = Modifier.size(18.dp))
         }
+        OutlinedButton(
+            onClick = onSettings,
+            modifier = Modifier.weight(1f),
+            contentPadding = PaddingValues(0.dp),
+            border = BorderStroke(1.dp, BorderGray),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
+        ) {
+            Icon(Icons.Default.Settings, contentDescription = "Tetapan Catur", modifier = Modifier.size(18.dp))
+        }
         Button(
             onClick = onNewGame,
-            modifier = Modifier.weight(1.2f),
+            modifier = Modifier.weight(1.1f),
+            contentPadding = PaddingValues(0.dp),
             colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
         ) {
             Icon(Icons.Default.Refresh, contentDescription = "Baru", modifier = Modifier.size(18.dp))
@@ -782,56 +891,232 @@ private fun ActionButtonsRow(
 }
 
 @Composable
-private fun HistoryScreen(records: List<MatchRecord>, onClear: () -> Unit) {
+private fun HistoryScreen(
+    records: List<MatchRecord>,
+    onClearGame: (String) -> Unit
+) {
     val df = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
+
+    val chessRecords = remember(records) { records.filter { it.gameType == GameTypes.CHESS } }
+    val snakesRecords = remember(records) { records.filter { it.gameType == GameTypes.SNAKES } }
+    val wordRecords = remember(records) { records.filter { it.gameType == GameTypes.WORD_SEARCH } }
+
+    var expandChess by remember { mutableStateOf(false) }
+    var expandSnakes by remember { mutableStateOf(false) }
+    var expandWord by remember { mutableStateOf(false) }
+
+    var confirmDeleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxSize()
             .background(PureBlack)
-            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text("Sejarah Perlawanan", color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-            if (records.isNotEmpty()) {
-                TextButton(onClick = onClear) {
-                    Text("Padam Semua", color = MutedText)
+        Text("Sejarah Perlawanan", color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text(
+            text = "Tekan setiap kategori permainan untuk buka atau padam rekod.",
+            color = MutedText,
+            fontSize = 12.sp
+        )
+
+        HistoryAccordionSection(
+            title = "Catur Klasik",
+            icon = Icons.Default.GridView,
+            accentColor = PureWhite,
+            records = chessRecords,
+            expanded = expandChess,
+            dateFormat = df,
+            unitLabel = "langkah",
+            onToggle = { expandChess = !expandChess },
+            onRequestDelete = { confirmDeleteTarget = GameTypes.CHESS to "Catur Klasik" }
+        )
+
+        HistoryAccordionSection(
+            title = "Dam Ular Berwarna",
+            icon = Icons.Default.Casino,
+            accentColor = Color(0xFF43A047),
+            records = snakesRecords,
+            expanded = expandSnakes,
+            dateFormat = df,
+            unitLabel = "giliran",
+            onToggle = { expandSnakes = !expandSnakes },
+            onRequestDelete = { confirmDeleteTarget = GameTypes.SNAKES to "Dam Ular" }
+        )
+
+        HistoryAccordionSection(
+            title = "Cari Kata / Word Search",
+            icon = Icons.Default.Search,
+            accentColor = PureWhite,
+            records = wordRecords,
+            expanded = expandWord,
+            dateFormat = df,
+            unitLabel = "kata",
+            onToggle = { expandWord = !expandWord },
+            onRequestDelete = { confirmDeleteTarget = GameTypes.WORD_SEARCH to "Cari Kata" }
+        )
+    }
+
+    confirmDeleteTarget?.let { (type, title) ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteTarget = null },
+            containerColor = CardSurface,
+            title = { Text("Padam Sejarah $title?", color = PureWhite, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    text = "Semua rekod perlawanan untuk $title akan dipadam. Rekod permainan lain tidak akan terjejas.",
+                    color = MutedText,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onClearGame(type)
+                        confirmDeleteTarget = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
+                ) {
+                    Text("Padam", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteTarget = null }) {
+                    Text("Batal", color = MutedText)
                 }
             }
-        }
-        Spacer(modifier = Modifier.height(12.dp))
+        )
+    }
+}
 
-        if (records.isEmpty()) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                Text("Tiada rekod perlawanan lagi.", color = MutedText)
-            }
-        } else {
-            LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                items(records, key = { it.id }) { rec ->
-                    Card(
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = CardSurface),
-                        border = BorderStroke(1.dp, BorderGray)
+@Composable
+private fun HistoryAccordionSection(
+    title: String,
+    icon: ImageVector,
+    accentColor: Color,
+    records: List<MatchRecord>,
+    expanded: Boolean,
+    dateFormat: SimpleDateFormat,
+    unitLabel: String,
+    onToggle: () -> Unit,
+    onRequestDelete: () -> Unit
+) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = CardSurface),
+        border = BorderStroke(1.dp, if (expanded) PureWhite else BorderGray),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Kepala Accordion (tekan untuk buka/tutup)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { onToggle() }
+                    .padding(horizontal = 14.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .background(DeepSurface, RoundedCornerShape(8.dp))
+                            .border(1.dp, accentColor, RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Column(modifier = Modifier.padding(12.dp)) {
-                            Text(
-                                text = "${rec.whiteName} vs ${rec.blackName}",
-                                color = PureWhite,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp
-                            )
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(text = rec.resultText, color = PureWhite, fontSize = 13.sp)
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "${rec.totalMoves} giliran/kata  •  ${df.format(Date(rec.timestamp))}",
-                                color = MutedText,
-                                fontSize = 11.sp
-                            )
+                        Icon(icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(18.dp))
+                    }
+                    Column {
+                        Text(
+                            text = title,
+                            color = PureWhite,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp
+                        )
+                        Text(
+                            text = "${records.size} rekod",
+                            color = MutedText,
+                            fontSize = 11.sp
+                        )
+                    }
+                }
+
+                Icon(
+                    imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                    contentDescription = if (expanded) "Tutup" else "Buka",
+                    tint = PureWhite
+                )
+            }
+
+            // Isi Accordion
+            AnimatedVisibility(visible = expanded) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DeepSurface)
+                        .padding(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (records.isEmpty()) {
+                        Text(
+                            text = "Belum ada rekod untuk $title.",
+                            color = MutedText,
+                            fontSize = 12.sp,
+                            modifier = Modifier.padding(vertical = 8.dp)
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End
+                        ) {
+                            OutlinedButton(
+                                onClick = onRequestDelete,
+                                border = BorderStroke(1.dp, BorderGray),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MutedText)
+                            ) {
+                                Icon(Icons.Default.Delete, contentDescription = "Padam", modifier = Modifier.size(14.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Padam Rekod", fontSize = 11.sp)
+                            }
+                        }
+
+                        records.forEach { rec ->
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(containerColor = CardSurface),
+                                border = BorderStroke(1.dp, BorderGray),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    val header = if (rec.gameType == GameTypes.CHESS) {
+                                        "${rec.whiteName} vs ${rec.blackName}"
+                                    } else {
+                                        "${rec.whiteName} • ${rec.blackName}"
+                                    }
+                                    Text(
+                                        text = header,
+                                        color = PureWhite,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 13.sp
+                                    )
+                                    Spacer(modifier = Modifier.height(3.dp))
+                                    Text(text = rec.resultText, color = PureWhite, fontSize = 12.sp)
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Text(
+                                        text = "${rec.totalMoves} $unitLabel  •  ${dateFormat.format(Date(rec.timestamp))}",
+                                        color = MutedText,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -859,80 +1144,20 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Tetapan CaturMY", color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+        Text("Tetapan", color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
-        // Nota ringkas profil nama peribadi dalam setiap game
-        Card(
-            colors = CardDefaults.cardColors(containerColor = DeepSurface),
-            border = BorderStroke(1.dp, BorderGray)
-        ) {
-            Text(
-                text = "Tip: Nama pemain kini ditetapkan secara peribadi terus di dalam setiap permainan (tekan nama pemain atau ikon pensel di skrin game).",
-                color = MutedText,
-                fontSize = 12.sp,
-                modifier = Modifier.padding(12.dp)
-            )
-        }
-
-        // Masa Jam Catur
-        Card(
-            colors = CardDefaults.cardColors(containerColor = CardSurface),
-            border = BorderStroke(1.dp, BorderGray)
-        ) {
-            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Jam Catur (Minit)", color = PureWhite, fontWeight = FontWeight.Bold)
-                val options = listOf(0, 3, 5, 10, 15, 30)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    options.forEach { mins ->
-                        val selected = settings.timeControlMinutes == mins
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .background(
-                                    if (selected) PureWhite else DeepSurface,
-                                    RoundedCornerShape(6.dp)
-                                )
-                                .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
-                                .clickable { onSave(settings.copy(timeControlMinutes = mins)) }
-                                .padding(vertical = 8.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = if (mins == 0) "Off" else "${mins}m",
-                                color = if (selected) PureBlack else PureWhite,
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Kawalan Permainan & Audio
+        // Tetapan Umum: Audio & Getaran
         Card(
             colors = CardDefaults.cardColors(containerColor = CardSurface),
             border = BorderStroke(1.dp, BorderGray)
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Paparan & Audio", color = PureWhite, fontWeight = FontWeight.Bold)
-                SettingToggleRow("Mod Meja 180° (Catur)", settings.tabletopMode) {
-                    onSave(settings.copy(tabletopMode = it))
-                }
+                Text("Audio & Getaran", color = PureWhite, fontWeight = FontWeight.Bold)
                 SettingToggleRow("Efek Bunyi", settings.soundEnabled) {
                     onSave(settings.copy(soundEnabled = it))
                 }
                 SettingToggleRow("Getaran Sentuhan", settings.vibrationEnabled) {
                     onSave(settings.copy(vibrationEnabled = it))
-                }
-                SettingToggleRow("Petunjuk Langkah Sah (Catur)", settings.showLegalHints) {
-                    onSave(settings.copy(showLegalHints = it))
-                }
-                SettingToggleRow("Koordinat Papan (Catur)", settings.showCoordinates) {
-                    onSave(settings.copy(showCoordinates = it))
                 }
             }
         }
