@@ -8,6 +8,7 @@ object GameTypes {
     const val CHESS = "CHESS"
     const val SNAKES = "SNAKES"
     const val WORD_SEARCH = "WORD_SEARCH"
+    const val DAM = "DAM"
 }
 
 data class AppSettings(
@@ -23,6 +24,13 @@ data class AppSettings(
     val wordSoloName: String = "Pemain Solo",
     val wordPlayer1Name: String = "Pemain 1",
     val wordPlayer2Name: String = "Pemain 2",
+    // Nama & tetapan khas Dam Merah & Hitam
+    val damRedName: String = "Pemain Merah",
+    val damBlackName: String = "Pemain Hitam",
+    val damBoardSize: Int = 8, // 8, 10, atau 12
+    val damFlyingKing: Boolean = true, // true = Haji meluncur jauh, false = 1 petak
+    val damTabletopMode: Boolean = true,
+    val damShowHints: Boolean = true,
     // Tetapan umum & tetapan Catur
     val timeControlMinutes: Int = 10, // 0 = Tiada Jam
     val tabletopMode: Boolean = true,
@@ -52,6 +60,9 @@ class AppPreferences(context: Context) {
     fun loadSettings(): AppSettings {
         val oldWhite = prefs.getString("white_name", "Pemain Putih") ?: "Pemain Putih"
         val oldBlack = prefs.getString("black_name", "Pemain Hitam") ?: "Pemain Hitam"
+        val rawDamSize = prefs.getInt("dam_board_size", 8)
+        val validDamSize = if (rawDamSize in listOf(8, 10, 12)) rawDamSize else 8
+
         return AppSettings(
             chessWhiteName = prefs.getString("chess_white_name", oldWhite) ?: oldWhite,
             chessBlackName = prefs.getString("chess_black_name", oldBlack) ?: oldBlack,
@@ -62,6 +73,12 @@ class AppPreferences(context: Context) {
             wordSoloName = prefs.getString("ws_solo_name", "Pemain Solo") ?: "Pemain Solo",
             wordPlayer1Name = prefs.getString("ws_p1_name", "Pemain 1") ?: "Pemain 1",
             wordPlayer2Name = prefs.getString("ws_p2_name", "Pemain 2") ?: "Pemain 2",
+            damRedName = prefs.getString("dam_red_name", "Pemain Merah") ?: "Pemain Merah",
+            damBlackName = prefs.getString("dam_black_name", "Pemain Hitam") ?: "Pemain Hitam",
+            damBoardSize = validDamSize,
+            damFlyingKing = prefs.getBoolean("dam_flying_king", true),
+            damTabletopMode = prefs.getBoolean("dam_tabletop_mode", true),
+            damShowHints = prefs.getBoolean("dam_show_hints", true),
             timeControlMinutes = prefs.getInt("time_minutes", 10),
             tabletopMode = prefs.getBoolean("tabletop_mode", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
@@ -72,6 +89,7 @@ class AppPreferences(context: Context) {
     }
 
     fun saveSettings(s: AppSettings) {
+        val validDamSize = if (s.damBoardSize in listOf(8, 10, 12)) s.damBoardSize else 8
         prefs.edit()
             .putString("chess_white_name", s.chessWhiteName.trim().ifEmpty { "Pemain Putih" })
             .putString("chess_black_name", s.chessBlackName.trim().ifEmpty { "Pemain Hitam" })
@@ -82,6 +100,12 @@ class AppPreferences(context: Context) {
             .putString("ws_solo_name", s.wordSoloName.trim().ifEmpty { "Pemain Solo" })
             .putString("ws_p1_name", s.wordPlayer1Name.trim().ifEmpty { "Pemain 1" })
             .putString("ws_p2_name", s.wordPlayer2Name.trim().ifEmpty { "Pemain 2" })
+            .putString("dam_red_name", s.damRedName.trim().ifEmpty { "Pemain Merah" })
+            .putString("dam_black_name", s.damBlackName.trim().ifEmpty { "Pemain Hitam" })
+            .putInt("dam_board_size", validDamSize)
+            .putBoolean("dam_flying_king", s.damFlyingKing)
+            .putBoolean("dam_tabletop_mode", s.damTabletopMode)
+            .putBoolean("dam_show_hints", s.damShowHints)
             .putInt("time_minutes", s.timeControlMinutes)
             .putBoolean("tabletop_mode", s.tabletopMode)
             .putBoolean("sound_enabled", s.soundEnabled)
@@ -120,6 +144,28 @@ class AppPreferences(context: Context) {
                 wordSoloName = solo.trim().ifEmpty { "Pemain Solo" },
                 wordPlayer1Name = p1.trim().ifEmpty { "Pemain 1" },
                 wordPlayer2Name = p2.trim().ifEmpty { "Pemain 2" }
+            )
+        )
+    }
+
+    fun saveDamNames(red: String, black: String) {
+        val current = loadSettings()
+        saveSettings(
+            current.copy(
+                damRedName = red.trim().ifEmpty { "Pemain Merah" },
+                damBlackName = black.trim().ifEmpty { "Pemain Hitam" }
+            )
+        )
+    }
+
+    fun saveDamOptions(boardSize: Int, flyingKing: Boolean, tabletopMode: Boolean, showHints: Boolean) {
+        val current = loadSettings()
+        saveSettings(
+            current.copy(
+                damBoardSize = boardSize,
+                damFlyingKing = flyingKing,
+                damTabletopMode = tabletopMode,
+                damShowHints = showHints
             )
         )
     }
@@ -191,6 +237,7 @@ class AppPreferences(context: Context) {
         return when {
             whiteName.startsWith("[Dam Ular]") -> GameTypes.SNAKES
             whiteName.startsWith("[Cari Kata]") || whiteName.startsWith("[Word Search]") -> GameTypes.WORD_SEARCH
+            whiteName.startsWith("[Dam]") -> GameTypes.DAM
             else -> GameTypes.CHESS
         }
     }

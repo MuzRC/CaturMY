@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -93,6 +94,8 @@ import com.muzrc.caturmy.chess.ChessPiece
 import com.muzrc.caturmy.chess.GameStatus
 import com.muzrc.caturmy.chess.PieceColor
 import com.muzrc.caturmy.chess.PieceType
+import com.muzrc.caturmy.dam.DamGameScreen
+import com.muzrc.caturmy.dam.DamViewModel
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
 import com.muzrc.caturmy.data.GameTypes
@@ -115,6 +118,7 @@ import java.util.Locale
 
 private enum class ActiveGame {
     CHESS,
+    DAM,
     SNAKES,
     WORD_SEARCH
 }
@@ -122,11 +126,13 @@ private enum class ActiveGame {
 @Composable
 fun CaturMyApp(
     viewModel: ChessViewModel = viewModel(),
+    damViewModel: DamViewModel = viewModel(),
     snakesViewModel: SnakesViewModel = viewModel(),
     wordSearchViewModel: WordSearchViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
+    val damState by damViewModel.uiState.collectAsState()
     val snakesState by snakesViewModel.uiState.collectAsState()
     val wordState by wordSearchViewModel.uiState.collectAsState()
 
@@ -135,7 +141,13 @@ fun CaturMyApp(
     var activeGame by remember { mutableStateOf(ActiveGame.CHESS) }
     var historyList by remember { mutableStateOf(uiState.matchHistory) }
 
-    LaunchedEffect(selectedTab, uiState.matchHistory, snakesState.winnerIndex, wordState.isCompleted) {
+    LaunchedEffect(
+        selectedTab,
+        uiState.matchHistory,
+        damState.snapshot.status,
+        snakesState.winnerIndex,
+        wordState.isCompleted
+    ) {
         historyList = AppPreferences(context).loadHistory()
     }
 
@@ -199,6 +211,7 @@ fun CaturMyApp(
                 )
                 1 -> when (activeGame) {
                     ActiveGame.CHESS -> GameScreen(uiState = uiState, viewModel = viewModel)
+                    ActiveGame.DAM -> DamGameScreen(uiState = damState, viewModel = damViewModel)
                     ActiveGame.SNAKES -> SnakesGameScreen(
                         uiState = snakesState,
                         storedNames = snakesViewModel.getStoredNames(),
@@ -260,6 +273,16 @@ private fun GamesLobbyScreen(
             accentColor = PureWhite,
             isActive = activeGame == ActiveGame.CHESS,
             onClick = { onSelectGame(ActiveGame.CHESS) }
+        )
+
+        GameLobbyCard(
+            title = "Dam Merah & Hitam",
+            subtitle = "2 Pemain • Papan 8x8 / 10x10 / 12x12 • Wajib Makan & Haji",
+            badge = "2P",
+            icon = Icons.Default.RadioButtonChecked,
+            accentColor = Color(0xFFD92626),
+            isActive = activeGame == ActiveGame.DAM,
+            onClick = { onSelectGame(ActiveGame.DAM) }
         )
 
         GameLobbyCard(
@@ -898,10 +921,12 @@ private fun HistoryScreen(
     val df = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
 
     val chessRecords = remember(records) { records.filter { it.gameType == GameTypes.CHESS } }
+    val damRecords = remember(records) { records.filter { it.gameType == GameTypes.DAM } }
     val snakesRecords = remember(records) { records.filter { it.gameType == GameTypes.SNAKES } }
     val wordRecords = remember(records) { records.filter { it.gameType == GameTypes.WORD_SEARCH } }
 
     var expandChess by remember { mutableStateOf(false) }
+    var expandDam by remember { mutableStateOf(false) }
     var expandSnakes by remember { mutableStateOf(false) }
     var expandWord by remember { mutableStateOf(false) }
 
@@ -932,6 +957,18 @@ private fun HistoryScreen(
             unitLabel = "langkah",
             onToggle = { expandChess = !expandChess },
             onRequestDelete = { confirmDeleteTarget = GameTypes.CHESS to "Catur Klasik" }
+        )
+
+        HistoryAccordionSection(
+            title = "Dam Merah & Hitam",
+            icon = Icons.Default.RadioButtonChecked,
+            accentColor = Color(0xFFD92626),
+            records = damRecords,
+            expanded = expandDam,
+            dateFormat = df,
+            unitLabel = "langkah",
+            onToggle = { expandDam = !expandDam },
+            onRequestDelete = { confirmDeleteTarget = GameTypes.DAM to "Dam Merah & Hitam" }
         )
 
         HistoryAccordionSection(
@@ -1010,7 +1047,6 @@ private fun HistoryAccordionSection(
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            // Kepala Accordion (tekan untuk buka/tutup)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -1055,7 +1091,6 @@ private fun HistoryAccordionSection(
                 )
             }
 
-            // Isi Accordion
             AnimatedVisibility(visible = expanded) {
                 Column(
                     modifier = Modifier
@@ -1096,7 +1131,7 @@ private fun HistoryAccordionSection(
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
-                                    val header = if (rec.gameType == GameTypes.CHESS) {
+                                    val header = if (rec.gameType == GameTypes.CHESS || rec.gameType == GameTypes.DAM) {
                                         "${rec.whiteName} vs ${rec.blackName}"
                                     } else {
                                         "${rec.whiteName} • ${rec.blackName}"
