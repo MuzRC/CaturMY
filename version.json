@@ -1,0 +1,10 @@
+{
+  "versionCode": 2,
+  "versionName": "1.0.2",
+  "latestVersion": "1.0.2",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.2/CaturMY-v1.0.2-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.2/CaturMY-v1.0.2-signed.apk",
+  "size": 1157816,
+  "releaseNotes": "- feat: bina aplikasi CaturMY v1 (Offline Pass & Play, Tab, Tema Hitam Putih, Updater)\n- Initial commit",
+  "updatedAt": "2026-12-04"
+}
