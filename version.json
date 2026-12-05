@@ -1,10 +1,10 @@
 {
-  "versionCode": 37,
-  "versionName": "1.0.37",
-  "latestVersion": "1.0.37",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.37/CaturMY-v1.0.37-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.37/CaturMY-v1.0.37-signed.apk",
-  "size": 1534648,
-  "releaseNotes": "- Done",
+  "versionCode": 39,
+  "versionName": "1.0.39",
+  "latestVersion": "1.0.39",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.39/CaturMY-v1.0.39-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.39/CaturMY-v1.0.39-signed.apk",
+  "size": 1551032,
+  "releaseNotes": "- wordsearch",
   "updatedAt": "2026-12-05"
 }
