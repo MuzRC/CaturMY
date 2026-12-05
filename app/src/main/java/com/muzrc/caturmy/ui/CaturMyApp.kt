@@ -48,6 +48,7 @@ import androidx.compose.material.icons.filled.RadioButtonChecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
@@ -90,6 +91,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzrc.caturmy.BuildConfig
+import com.muzrc.caturmy.bot.BotDifficulty
 import com.muzrc.caturmy.chess.ChessPiece
 import com.muzrc.caturmy.chess.GameStatus
 import com.muzrc.caturmy.chess.PieceColor
@@ -136,7 +138,6 @@ fun CaturMyApp(
     val snakesState by snakesViewModel.uiState.collectAsState()
     val wordState by wordSearchViewModel.uiState.collectAsState()
 
-    // 0 = Permainan (Lobi), 1 = Main (Papan Aktif), 2 = Sejarah, 3 = Tetapan
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeGame by remember { mutableStateOf(ActiveGame.CHESS) }
     var historyList by remember { mutableStateOf(uiState.matchHistory) }
@@ -215,9 +216,12 @@ fun CaturMyApp(
                     ActiveGame.SNAKES -> SnakesGameScreen(
                         uiState = snakesState,
                         storedNames = snakesViewModel.getStoredNames(),
-                        onRollDice = { snakesViewModel.rollDice() },
+                        onRollDice = { snakesViewModel.rollDiceFromUser() },
                         onChangePlayerCount = { snakesViewModel.startNewGame(it) },
-                        onSaveNames = { p1, p2, p3, p4 -> snakesViewModel.savePlayerNames(p1, p2, p3, p4) },
+                        onToggleQuickBot = { snakesViewModel.toggleQuickBotMode() },
+                        onSaveNamesAndBots = { p1, p2, p3, p4, mask ->
+                            snakesViewModel.saveNamesAndBots(p1, p2, p3, p4, mask)
+                        },
                         onNewGame = { snakesViewModel.startNewGame() }
                     )
                     ActiveGame.WORD_SEARCH -> WordSearchGameScreen(
@@ -258,7 +262,7 @@ private fun GamesLobbyScreen(
     ) {
         Text("CaturMY", color = PureWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(
-            text = "Pilih permainan papan offline untuk mula di telefon atau tab.",
+            text = "Pilih permainan papan offline (Pass & Play atau Lawan Bot).",
             color = MutedText,
             fontSize = 13.sp
         )
@@ -267,8 +271,8 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Catur Klasik",
-            subtitle = "2 Pemain • Hitam Putih • Mod Meja 180° & Jam Catur",
-            badge = "2P",
+            subtitle = "2P & Vs Bot Offline • Hitam Putih • Mod Meja 180° & Jam",
+            badge = "2P / Bot",
             icon = Icons.Default.GridView,
             accentColor = PureWhite,
             isActive = activeGame == ActiveGame.CHESS,
@@ -277,8 +281,8 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Dam Merah & Hitam",
-            subtitle = "2 Pemain • Papan 8x8 / 10x10 / 12x12 • Wajib Makan & Haji",
-            badge = "2P",
+            subtitle = "2P & Vs Bot Offline • 8x8 / 10x10 / 12x12 • Wajib Makan",
+            badge = "2P / Bot",
             icon = Icons.Default.RadioButtonChecked,
             accentColor = Color(0xFFD92626),
             isActive = activeGame == ActiveGame.DAM,
@@ -287,8 +291,8 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Dam Ular Berwarna",
-            subtitle = "2 hingga 4 Pemain • Papan 10x10 • Dadu & Animasi",
-            badge = "2-4P",
+            subtitle = "2-4P & Vs Bot Offline • Papan 10x10 • Dadu & Animasi",
+            badge = "2-4P / Bot",
             icon = Icons.Default.Casino,
             accentColor = Color(0xFF43A047),
             isActive = activeGame == ActiveGame.SNAKES,
@@ -297,8 +301,8 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Cari Kata / Word Search",
-            subtitle = "Solo & 2P • Dwibahasa BM/EN • 512+ Perkataan & 8 Kategori",
-            badge = "1-2P",
+            subtitle = "Solo, 2P & Lumba Bot • Dwibahasa BM/EN • 512+ Kata",
+            badge = "1-2P / Bot",
             icon = Icons.Default.Search,
             accentColor = PureWhite,
             isActive = activeGame == ActiveGame.WORD_SEARCH,
@@ -360,7 +364,7 @@ private fun GameLobbyCard(
                         modifier = Modifier
                             .background(DeepSurface, RoundedCornerShape(6.dp))
                             .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 7.dp, vertical = 2.dp)
+                            .padding(horizontal = 6.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = badge,
@@ -388,6 +392,9 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
     var showChessNamesDialog by remember { mutableStateOf(false) }
     var showChessSettingsDialog by remember { mutableStateOf(false) }
 
+    val botDiff = BotDifficulty.fromCode(settings.chessBotLevel)
+    val blackDisplayName = if (settings.chessVsBot) "Bot (${botDiff.labelBm})" else settings.chessBlackName
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -412,7 +419,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                         snapshot = snap,
                         selectedSquare = uiState.selectedSquare,
                         legalMoves = uiState.legalMoves,
-                        tabletopMode = settings.tabletopMode,
+                        tabletopMode = settings.tabletopMode && !settings.chessVsBot,
                         showLegalHints = settings.showLegalHints,
                         showCoordinates = settings.showCoordinates,
                         onSquareClick = { viewModel.onSquareClicked(it) }
@@ -426,17 +433,18 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     PlayerBanner(
-                        name = settings.chessBlackName,
+                        name = blackDisplayName,
                         color = PieceColor.BLACK,
+                        isBot = settings.chessVsBot,
                         isActiveTurn = snap.turn == PieceColor.BLACK && !snap.status.isGameOver(),
                         timeMillis = uiState.blackTimeMillis,
                         showClock = settings.timeControlMinutes > 0,
                         captured = snap.capturedByBlack,
                         rotate180 = false,
-                        onEditName = { showChessNamesDialog = true }
+                        onEditName = { if (settings.chessVsBot) showChessSettingsDialog = true else showChessNamesDialog = true }
                     )
 
-                    StatusCard(snap.status, snap.turn, settings)
+                    StatusCard(snap.status, snap.turn, settings, uiState.isBotThinking)
 
                     MoveHistoryStrip(
                         moves = snap.moveHistory.map { it.notation },
@@ -447,7 +455,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     )
 
                     ActionButtonsRow(
-                        canUndo = uiState.canUndo,
+                        canUndo = uiState.canUndo && !uiState.isBotThinking,
                         isGameOver = snap.status.isGameOver(),
                         onUndo = { viewModel.undoLastMove() },
                         onDraw = { viewModel.declareDraw() },
@@ -461,6 +469,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     PlayerBanner(
                         name = settings.chessWhiteName,
                         color = PieceColor.WHITE,
+                        isBot = false,
                         isActiveTurn = snap.turn == PieceColor.WHITE && !snap.status.isGameOver(),
                         timeMillis = uiState.whiteTimeMillis,
                         showClock = settings.timeControlMinutes > 0,
@@ -477,23 +486,24 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 PlayerBanner(
-                    name = settings.chessBlackName,
+                    name = blackDisplayName,
                     color = PieceColor.BLACK,
+                    isBot = settings.chessVsBot,
                     isActiveTurn = snap.turn == PieceColor.BLACK && !snap.status.isGameOver(),
                     timeMillis = uiState.blackTimeMillis,
                     showClock = settings.timeControlMinutes > 0,
                     captured = snap.capturedByBlack,
-                    rotate180 = settings.tabletopMode,
-                    onEditName = { showChessNamesDialog = true }
+                    rotate180 = settings.tabletopMode && !settings.chessVsBot,
+                    onEditName = { if (settings.chessVsBot) showChessSettingsDialog = true else showChessNamesDialog = true }
                 )
 
-                StatusCard(snap.status, snap.turn, settings)
+                StatusCard(snap.status, snap.turn, settings, uiState.isBotThinking)
 
                 ChessBoardView(
                     snapshot = snap,
                     selectedSquare = uiState.selectedSquare,
                     legalMoves = uiState.legalMoves,
-                    tabletopMode = settings.tabletopMode,
+                    tabletopMode = settings.tabletopMode && !settings.chessVsBot,
                     showLegalHints = settings.showLegalHints,
                     showCoordinates = settings.showCoordinates,
                     onSquareClick = { viewModel.onSquareClicked(it) },
@@ -503,6 +513,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 PlayerBanner(
                     name = settings.chessWhiteName,
                     color = PieceColor.WHITE,
+                    isBot = false,
                     isActiveTurn = snap.turn == PieceColor.WHITE && !snap.status.isGameOver(),
                     timeMillis = uiState.whiteTimeMillis,
                     showClock = settings.timeControlMinutes > 0,
@@ -512,7 +523,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                 )
 
                 ActionButtonsRow(
-                    canUndo = uiState.canUndo,
+                    canUndo = uiState.canUndo && !uiState.isBotThinking,
                     isGameOver = snap.status.isGameOver(),
                     onUndo = { viewModel.undoLastMove() },
                     onDraw = { viewModel.declareDraw() },
@@ -584,12 +595,64 @@ private fun ChessSettingsDialog(
     onDismiss: () -> Unit,
     onUpdate: (AppSettings) -> Unit
 ) {
+    val currentDiff = BotDifficulty.fromCode(settings.chessBotLevel)
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSurface,
         title = { Text("Tetapan Catur", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Suis Lawan Bot Offline
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.SmartToy, contentDescription = null, tint = Color(0xFFFFD54F), modifier = Modifier.size(18.dp))
+                        Text("Lawan Bot (Offline)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Switch(
+                        checked = settings.chessVsBot,
+                        onCheckedChange = { onUpdate(settings.copy(chessVsBot = it)) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PureBlack,
+                            checkedTrackColor = PureWhite,
+                            uncheckedThumbColor = MutedText,
+                            uncheckedTrackColor = DeepSurface
+                        )
+                    )
+                }
+
+                if (settings.chessVsBot) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BotDifficulty.entries.forEach { diff ->
+                            val selected = currentDiff == diff
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(if (selected) PureWhite else DeepSurface, RoundedCornerShape(6.dp))
+                                    .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
+                                    .clickable { onUpdate(settings.copy(chessBotLevel = diff.code)) }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = diff.labelBm,
+                                    color = if (selected) PureBlack else PureWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = BorderGray)
+
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Jam Catur (Minit)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     val options = listOf(0, 3, 5, 10, 15, 30)
@@ -698,6 +761,7 @@ private fun ChessNamesDialog(
 private fun PlayerBanner(
     name: String,
     color: PieceColor,
+    isBot: Boolean,
     isActiveTurn: Boolean,
     timeMillis: Long,
     showClock: Boolean,
@@ -734,6 +798,15 @@ private fun PlayerBanner(
                             .border(1.dp, PureWhite, RoundedCornerShape(3.dp))
                     )
                     Spacer(modifier = Modifier.width(8.dp))
+                    if (isBot) {
+                        Icon(
+                            Icons.Default.SmartToy,
+                            contentDescription = "Bot",
+                            tint = Color(0xFFFFD54F),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(5.dp))
+                    }
                     Text(
                         text = name,
                         color = PureWhite,
@@ -744,8 +817,8 @@ private fun PlayerBanner(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Icon(
-                        Icons.Default.Edit,
-                        contentDescription = "Sunting Nama",
+                        imageVector = if (isBot) Icons.Default.Settings else Icons.Default.Edit,
+                        contentDescription = "Sunting",
                         tint = MutedText,
                         modifier = Modifier.size(13.dp)
                     )
@@ -786,31 +859,37 @@ private fun PlayerBanner(
 }
 
 @Composable
-private fun StatusCard(status: GameStatus, turn: PieceColor, settings: AppSettings) {
-    val text = when (status) {
-        GameStatus.PLAYING -> {
-            val activeName = if (turn == PieceColor.WHITE) settings.chessWhiteName else settings.chessBlackName
+private fun StatusCard(status: GameStatus, turn: PieceColor, settings: AppSettings, isBotThinking: Boolean) {
+    val blackLabel = if (settings.chessVsBot) "Bot (${BotDifficulty.fromCode(settings.chessBotLevel).labelBm})" else settings.chessBlackName
+    val text = when {
+        isBotThinking -> "Bot sedang fikir langkah..."
+        status == GameStatus.PLAYING -> {
+            val activeName = if (turn == PieceColor.WHITE) settings.chessWhiteName else blackLabel
             "Giliran: $activeName"
         }
-        GameStatus.CHECK -> {
-            val activeName = if (turn == PieceColor.WHITE) settings.chessWhiteName else settings.chessBlackName
+        status == GameStatus.CHECK -> {
+            val activeName = if (turn == PieceColor.WHITE) settings.chessWhiteName else blackLabel
             "CHECK! Giliran $activeName"
         }
-        GameStatus.CHECKMATE_WHITE_WINS -> "CHECKMATE! ${settings.chessWhiteName} Menang"
-        GameStatus.CHECKMATE_BLACK_WINS -> "CHECKMATE! ${settings.chessBlackName} Menang"
-        GameStatus.TIMEOUT_WHITE_WINS -> "MASA TAMAT! ${settings.chessWhiteName} Menang"
-        GameStatus.TIMEOUT_BLACK_WINS -> "MASA TAMAT! ${settings.chessBlackName} Menang"
-        GameStatus.RESIGN_WHITE_WINS -> "${settings.chessWhiteName} Menang (Lawan Menyerah)"
-        GameStatus.RESIGN_BLACK_WINS -> "${settings.chessBlackName} Menang (Lawan Menyerah)"
-        GameStatus.STALEMATE -> "SERI (Stalemate)"
-        GameStatus.DRAW_INSUFFICIENT_MATERIAL -> "SERI (Buah Tidak Mencukupi)"
-        GameStatus.DRAW_FIFTY_MOVE -> "SERI (50 Langkah)"
-        GameStatus.DRAW_AGREEMENT -> "SERI (Persetujuan)"
+        status == GameStatus.CHECKMATE_WHITE_WINS -> "CHECKMATE! ${settings.chessWhiteName} Menang"
+        status == GameStatus.CHECKMATE_BLACK_WINS -> "CHECKMATE! $blackLabel Menang"
+        status == GameStatus.TIMEOUT_WHITE_WINS -> "MASA TAMAT! ${settings.chessWhiteName} Menang"
+        status == GameStatus.TIMEOUT_BLACK_WINS -> "MASA TAMAT! $blackLabel Menang"
+        status == GameStatus.RESIGN_WHITE_WINS -> "${settings.chessWhiteName} Menang (Lawan Menyerah)"
+        status == GameStatus.RESIGN_BLACK_WINS -> "$blackLabel Menang (Lawan Menyerah)"
+        status == GameStatus.STALEMATE -> "SERI (Stalemate)"
+        status == GameStatus.DRAW_INSUFFICIENT_MATERIAL -> "SERI (Buah Tidak Mencukupi)"
+        status == GameStatus.DRAW_FIFTY_MOVE -> "SERI (50 Langkah)"
+        else -> "SERI (Persetujuan)"
     }
 
     Text(
         text = text,
-        color = if (status == GameStatus.CHECK) Color(0xFFFF6E6E) else PureWhite,
+        color = when {
+            status == GameStatus.CHECK -> Color(0xFFFF6E6E)
+            isBotThinking -> Color(0xFFFFD54F)
+            else -> PureWhite
+        },
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
         modifier = Modifier.padding(vertical = 4.dp)
@@ -1070,17 +1149,8 @@ private fun HistoryAccordionSection(
                         Icon(icon, contentDescription = title, tint = accentColor, modifier = Modifier.size(18.dp))
                     }
                     Column {
-                        Text(
-                            text = title,
-                            color = PureWhite,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 15.sp
-                        )
-                        Text(
-                            text = "${records.size} rekod",
-                            color = MutedText,
-                            fontSize = 11.sp
-                        )
+                        Text(text = title, color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                        Text(text = "${records.size} rekod", color = MutedText, fontSize = 11.sp)
                     }
                 }
 
@@ -1136,12 +1206,7 @@ private fun HistoryAccordionSection(
                                     } else {
                                         "${rec.whiteName} • ${rec.blackName}"
                                     }
-                                    Text(
-                                        text = header,
-                                        color = PureWhite,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 13.sp
-                                    )
+                                    Text(text = header, color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                                     Spacer(modifier = Modifier.height(3.dp))
                                     Text(text = rec.resultText, color = PureWhite, fontSize = 12.sp)
                                     Spacer(modifier = Modifier.height(2.dp))
@@ -1181,7 +1246,6 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
     ) {
         Text("Tetapan", color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Bold)
 
-        // Tetapan Umum: Audio & Getaran
         Card(
             colors = CardDefaults.cardColors(containerColor = CardSurface),
             border = BorderStroke(1.dp, BorderGray)
@@ -1197,7 +1261,6 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
             }
         }
 
-        // Kemas Kini Manual Latar Belakang
         Card(
             colors = CardDefaults.cardColors(containerColor = CardSurface),
             border = BorderStroke(1.dp, BorderGray)
@@ -1225,11 +1288,7 @@ private fun SettingsScreen(settings: AppSettings, onSave: (AppSettings) -> Unit)
 
                 if (!updateState.releaseNotes.isNullOrBlank()) {
                     HorizontalDivider(color = BorderGray)
-                    Text(
-                        text = updateState.releaseNotes ?: "",
-                        color = PureWhite,
-                        fontSize = 12.sp
-                    )
+                    Text(text = updateState.releaseNotes ?: "", color = PureWhite, fontSize = 12.sp)
                 }
 
                 Button(

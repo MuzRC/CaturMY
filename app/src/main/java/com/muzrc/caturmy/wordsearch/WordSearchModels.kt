@@ -1,5 +1,7 @@
 package com.muzrc.caturmy.wordsearch
 
+import com.muzrc.caturmy.bot.BotDifficulty
+
 enum class WordLanguage(val code: String) {
     BM("BM"),
     EN("EN")
@@ -7,7 +9,8 @@ enum class WordLanguage(val code: String) {
 
 enum class WordGameMode {
     SOLO,
-    DUAL
+    DUAL,
+    BOT
 }
 
 enum class WordDifficulty(val gridSize: Int, val targetWords: Int, val labelBm: String, val labelEn: String) {
@@ -40,12 +43,13 @@ data class PlacedWord(
 data class FoundWord(
     val word: String,
     val cells: List<GridCell>,
-    val foundByPlayer: Int // 0 = Solo / Pemain 1, 1 = Pemain 2
+    val foundByPlayer: Int // 0 = Solo / P1, 1 = P2 / Bot
 )
 
 data class WordSearchUiState(
     val language: WordLanguage = WordLanguage.BM,
     val mode: WordGameMode = WordGameMode.SOLO,
+    val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
     val difficulty: WordDifficulty = WordDifficulty.MEDIUM,
     val category: WordCategory = WordCategory.MIX,
     val grid: List<List<Char>> = emptyList(),
@@ -56,7 +60,7 @@ data class WordSearchUiState(
     val soloPlayerName: String = "Pemain Solo",
     val player1Name: String = "Pemain 1",
     val player2Name: String = "Pemain 2",
-    val activePlayerIndex: Int = 0, // 0 = P1, 1 = P2 (untuk mod DUAL)
+    val activePlayerIndex: Int = 0,
     val player1Score: Int = 0,
     val player2Score: Int = 0,
     val elapsedSeconds: Int = 0,

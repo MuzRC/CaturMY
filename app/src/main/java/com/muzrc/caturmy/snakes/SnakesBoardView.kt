@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -31,10 +32,13 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -74,10 +78,14 @@ fun SnakesGameScreen(
     storedNames: List<String>,
     onRollDice: () -> Unit,
     onChangePlayerCount: (Int) -> Unit,
-    onSaveNames: (String, String, String, String) -> Unit,
+    onToggleQuickBot: () -> Unit,
+    onSaveNamesAndBots: (String, String, String, String, Int) -> Unit,
     onNewGame: () -> Unit
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
+    val activePlayer = uiState.players.getOrNull(uiState.currentTurnIndex)
+    val isBotTurn = activePlayer?.isBot == true
+    val hasAnyBot = uiState.players.any { it.isBot }
 
     BoxWithConstraints(
         modifier = Modifier
@@ -113,7 +121,9 @@ fun SnakesGameScreen(
                 ) {
                     PlayerCountSelector(
                         currentCount = uiState.playerCount,
+                        hasAnyBot = hasAnyBot,
                         onSelect = onChangePlayerCount,
+                        onToggleBot = onToggleQuickBot,
                         onEditNames = { showNameDialog = true },
                         onNewGame = onNewGame
                     )
@@ -128,9 +138,10 @@ fun SnakesGameScreen(
 
                     DiceControlPanel(
                         diceValue = uiState.diceValue,
-                        isBusy = uiState.isRolling || uiState.isMoving,
+                        isBusy = uiState.isRolling || uiState.isMoving || isBotTurn,
+                        isBotTurn = isBotTurn,
                         isGameOver = uiState.winnerIndex != null,
-                        activeColor = uiState.players.getOrNull(uiState.currentTurnIndex)?.color ?: PureWhite,
+                        activeColor = activePlayer?.color ?: PureWhite,
                         onRoll = onRollDice,
                         onNewGame = onNewGame
                     )
@@ -144,7 +155,9 @@ fun SnakesGameScreen(
             ) {
                 PlayerCountSelector(
                     currentCount = uiState.playerCount,
+                    hasAnyBot = hasAnyBot,
                     onSelect = onChangePlayerCount,
+                    onToggleBot = onToggleQuickBot,
                     onEditNames = { showNameDialog = true },
                     onNewGame = onNewGame
                 )
@@ -164,9 +177,10 @@ fun SnakesGameScreen(
 
                 DiceControlPanel(
                     diceValue = uiState.diceValue,
-                    isBusy = uiState.isRolling || uiState.isMoving,
+                    isBusy = uiState.isRolling || uiState.isMoving || isBotTurn,
+                    isBotTurn = isBotTurn,
                     isGameOver = uiState.winnerIndex != null,
-                    activeColor = uiState.players.getOrNull(uiState.currentTurnIndex)?.color ?: PureWhite,
+                    activeColor = activePlayer?.color ?: PureWhite,
                     onRoll = onRollDice,
                     onNewGame = onNewGame
                 )
@@ -175,12 +189,13 @@ fun SnakesGameScreen(
     }
 
     if (showNameDialog) {
-        SnakesNamesDialog(
+        SnakesNamesAndBotsDialog(
             initialNames = storedNames,
+            initialBotMask = uiState.botMask,
             playerCount = uiState.playerCount,
             onDismiss = { showNameDialog = false },
-            onSave = { p1, p2, p3, p4 ->
-                onSaveNames(p1, p2, p3, p4)
+            onSave = { p1, p2, p3, p4, mask ->
+                onSaveNamesAndBots(p1, p2, p3, p4, mask)
                 showNameDialog = false
             }
         )
@@ -190,7 +205,9 @@ fun SnakesGameScreen(
 @Composable
 private fun PlayerCountSelector(
     currentCount: Int,
+    hasAnyBot: Boolean,
     onSelect: (Int) -> Unit,
+    onToggleBot: () -> Unit,
     onEditNames: () -> Unit,
     onNewGame: () -> Unit
 ) {
@@ -199,7 +216,7 @@ private fun PlayerCountSelector(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
             listOf(2, 3, 4).forEach { count ->
                 val selected = currentCount == count
                 Box(
@@ -207,98 +224,132 @@ private fun PlayerCountSelector(
                         .background(if (selected) PureWhite else CardSurface, RoundedCornerShape(8.dp))
                         .border(1.dp, BorderGray, RoundedCornerShape(8.dp))
                         .clickable { onSelect(count) }
-                        .padding(horizontal = 12.dp, vertical = 7.dp)
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = "${count}P",
                         color = if (selected) PureBlack else PureWhite,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 12.sp
+                        fontSize = 11.sp
                     )
                 }
             }
+
+            // Butang pantas Lawan Bot dengan ikon Robot
+            Row(
+                modifier = Modifier
+                    .background(if (hasAnyBot) PureWhite else CardSurface, RoundedCornerShape(8.dp))
+                    .border(1.dp, if (hasAnyBot) PureWhite else BorderGray, RoundedCornerShape(8.dp))
+                    .clickable { onToggleBot() }
+                    .padding(horizontal = 9.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(
+                    Icons.Default.SmartToy,
+                    contentDescription = "Bot",
+                    tint = if (hasAnyBot) PureBlack else Color(0xFFFFD54F),
+                    modifier = Modifier.size(14.dp)
+                )
+                Text(
+                    text = "Bot",
+                    color = if (hasAnyBot) PureBlack else PureWhite,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 11.sp
+                )
+            }
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
             Box(
                 modifier = Modifier
-                    .size(36.dp)
+                    .size(34.dp)
                     .background(CardSurface, RoundedCornerShape(8.dp))
                     .border(1.dp, BorderGray, RoundedCornerShape(8.dp))
                     .clickable { onEditNames() },
                 contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Edit, contentDescription = "Nama Pemain", tint = PureWhite, modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Edit, contentDescription = "Nama & Bot", tint = PureWhite, modifier = Modifier.size(15.dp))
             }
 
-            Button(
-                onClick = onNewGame,
-                colors = ButtonDefaults.buttonColors(containerColor = CardSurface, contentColor = PureWhite),
-                border = BorderStroke(1.dp, BorderGray)
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .background(PureWhite, RoundedCornerShape(8.dp))
+                    .clickable { onNewGame() },
+                contentAlignment = Alignment.Center
             ) {
-                Icon(Icons.Default.Refresh, contentDescription = "Mula Baru", modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Baru", fontSize = 12.sp)
+                Icon(Icons.Default.Refresh, contentDescription = "Mula Baru", tint = PureBlack, modifier = Modifier.size(17.dp))
             }
         }
     }
 }
 
 @Composable
-private fun SnakesNamesDialog(
+private fun SnakesNamesAndBotsDialog(
     initialNames: List<String>,
+    initialBotMask: Int,
     playerCount: Int,
     onDismiss: () -> Unit,
-    onSave: (String, String, String, String) -> Unit
+    onSave: (String, String, String, String, Int) -> Unit
 ) {
     var p1 by remember { mutableStateOf(initialNames.getOrElse(0) { "Pemain 1" }) }
     var p2 by remember { mutableStateOf(initialNames.getOrElse(1) { "Pemain 2" }) }
     var p3 by remember { mutableStateOf(initialNames.getOrElse(2) { "Pemain 3" }) }
     var p4 by remember { mutableStateOf(initialNames.getOrElse(3) { "Pemain 4" }) }
+    var mask by remember { mutableIntStateOf(initialBotMask) }
+
+    fun isBot(idx: Int): Boolean = (mask and (1 shl idx)) != 0
+    fun setBot(idx: Int, enabled: Boolean) {
+        mask = if (enabled) (mask or (1 shl idx)) else (mask and (1 shl idx).inv())
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSurface,
-        title = { Text("Nama Pemain (Dam Ular)", color = PureWhite, fontWeight = FontWeight.Bold) },
+        title = { Text("Pemain & Bot (Dam Ular)", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
                     value = p1,
                     onValueChange = { p1 = it },
-                    label = { Text("Pemain 1 (Merah)") },
+                    label = { Text("Pemain 1 (Merah - Anda)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
-                OutlinedTextField(
-                    value = p2,
-                    onValueChange = { p2 = it },
-                    label = { Text("Pemain 2 (Biru)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+
+                SnakesPlayerSlotRow(
+                    label = "Pemain 2 (Biru)",
+                    name = p2,
+                    isBot = isBot(1),
+                    onNameChange = { p2 = it },
+                    onBotToggle = { setBot(1, it) }
                 )
+
                 if (playerCount >= 3) {
-                    OutlinedTextField(
-                        value = p3,
-                        onValueChange = { p3 = it },
-                        label = { Text("Pemain 3 (Hijau)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    SnakesPlayerSlotRow(
+                        label = "Pemain 3 (Hijau)",
+                        name = p3,
+                        isBot = isBot(2),
+                        onNameChange = { p3 = it },
+                        onBotToggle = { setBot(2, it) }
                     )
                 }
+
                 if (playerCount >= 4) {
-                    OutlinedTextField(
-                        value = p4,
-                        onValueChange = { p4 = it },
-                        label = { Text("Pemain 4 (Kuning)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                    SnakesPlayerSlotRow(
+                        label = "Pemain 4 (Kuning)",
+                        name = p4,
+                        isBot = isBot(3),
+                        onNameChange = { p4 = it },
+                        onBotToggle = { setBot(3, it) }
                     )
                 }
             }
         },
         confirmButton = {
             Button(
-                onClick = { onSave(p1, p2, p3, p4) },
+                onClick = { onSave(p1, p2, p3, p4, mask) },
                 colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
             ) {
                 Text("Simpan", fontWeight = FontWeight.Bold)
@@ -310,6 +361,48 @@ private fun SnakesNamesDialog(
             }
         }
     )
+}
+
+@Composable
+private fun SnakesPlayerSlotRow(
+    label: String,
+    name: String,
+    isBot: Boolean,
+    onNameChange: (String) -> Unit,
+    onBotToggle: (Boolean) -> Unit
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        OutlinedTextField(
+            value = if (isBot) "Bot" else name,
+            onValueChange = onNameChange,
+            enabled = !isBot,
+            label = { Text(label, fontSize = 11.sp) },
+            singleLine = true,
+            modifier = Modifier.weight(1f)
+        )
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Icon(
+                Icons.Default.SmartToy,
+                contentDescription = "Bot",
+                tint = if (isBot) Color(0xFFFFD54F) else MutedText,
+                modifier = Modifier.size(16.dp)
+            )
+            Switch(
+                checked = isBot,
+                onCheckedChange = onBotToggle,
+                colors = SwitchDefaults.colors(
+                    checkedThumbColor = PureBlack,
+                    checkedTrackColor = PureWhite,
+                    uncheckedThumbColor = MutedText,
+                    uncheckedTrackColor = DeepSurface
+                )
+            )
+        }
+    }
 }
 
 @Composable
@@ -339,12 +432,21 @@ private fun PlayersGrid(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .background(p.color, CircleShape)
-                                .border(1.dp, PureWhite, CircleShape)
-                        )
+                        if (p.isBot) {
+                            Icon(
+                                Icons.Default.SmartToy,
+                                contentDescription = "Bot",
+                                tint = p.color,
+                                modifier = Modifier.size(13.dp)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .background(p.color, CircleShape)
+                                    .border(1.dp, PureWhite, CircleShape)
+                            )
+                        }
                         Spacer(modifier = Modifier.width(4.dp))
                         Text(
                             text = p.name,
@@ -384,6 +486,7 @@ private fun StatusBanner(text: String) {
 private fun DiceControlPanel(
     diceValue: Int,
     isBusy: Boolean,
+    isBotTurn: Boolean,
     isGameOver: Boolean,
     activeColor: Color,
     onRoll: () -> Unit,
@@ -434,8 +537,16 @@ private fun DiceControlPanel(
                         contentColor = PureWhite
                     )
                 ) {
+                    if (isBotTurn) {
+                        Icon(Icons.Default.SmartToy, contentDescription = null, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Text(
-                        text = if (isBusy) "Bergerak..." else "BALING DADU",
+                        text = when {
+                            isBotTurn -> "Giliran Bot..."
+                            isBusy -> "Bergerak..."
+                            else -> "BALING DADU"
+                        },
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 15.sp
                     )

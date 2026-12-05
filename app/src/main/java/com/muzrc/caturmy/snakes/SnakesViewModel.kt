@@ -22,6 +22,7 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
     private val prefs = AppPreferences(application)
     private val soundEngine = ChessSoundEngine(application)
     private var rollJob: Job? = null
+    private var botAutoJob: Job? = null
 
     private val _uiState = MutableStateFlow(SnakesUiState())
     val uiState: StateFlow<SnakesUiState> = _uiState.asStateFlow()
@@ -35,37 +36,55 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
         return listOf(s.snakesPlayer1Name, s.snakesPlayer2Name, s.snakesPlayer3Name, s.snakesPlayer4Name)
     }
 
-    fun savePlayerNames(p1: String, p2: String, p3: String, p4: String) {
-        prefs.saveSnakesNames(p1, p2, p3, p4)
+    fun toggleQuickBotMode() {
+        val cur = _uiState.value
+        val activeMaskForOthers = ((1 shl cur.playerCount) - 1) and 0b1110
+        val anyBot = (cur.botMask and activeMaskForOthers) != 0
+        val nextMask = if (anyBot) 0 else activeMaskForOthers
+        val names = getStoredNames()
+        saveNamesAndBots(names[0], names[1], names[2], names[3], nextMask)
+    }
+
+    fun saveNamesAndBots(p1: String, p2: String, p3: String, p4: String, botMask: Int) {
+        val safeMask = botMask and 0b1110 // Pemain 1 sentiasa manusia
+        prefs.saveSnakesNamesAndBots(p1, p2, p3, p4, safeMask)
         val settings = prefs.loadSettings()
         _uiState.update { state ->
             val updated = state.players.map { p ->
-                p.copy(name = resolvePlayerName(p.index, settings))
+                val botFlag = p.index > 0 && ((safeMask and (1 shl p.index)) != 0)
+                val resolvedName = if (botFlag) "Bot ${p.index}" else resolvePlayerName(p.index, settings)
+                p.copy(name = resolvedName, isBot = botFlag)
             }
-            val activeName = updated.getOrNull(state.currentTurnIndex)?.name ?: ""
-            val updatedLog = if (state.winnerIndex == null && !state.isRolling && !state.isMoving && activeName.isNotEmpty()) {
-                "Giliran $activeName. Tekan Dadu!"
+            val active = updated.getOrNull(state.currentTurnIndex)
+            val updatedLog = if (state.winnerIndex == null && !state.isRolling && !state.isMoving && active != null) {
+                if (active.isBot) "Giliran ${active.name}..." else "Giliran ${active.name}. Tekan Dadu!"
             } else {
                 state.statusLog
             }
-            state.copy(players = updated, statusLog = updatedLog)
+            state.copy(botMask = safeMask, players = updated, statusLog = updatedLog)
         }
+        scheduleBotTurnIfNeeded()
     }
 
     fun startNewGame(playerCount: Int = _uiState.value.playerCount) {
         rollJob?.cancel()
+        botAutoJob?.cancel()
         val count = playerCount.coerceIn(2, 4)
         val settings = prefs.loadSettings()
+        val safeMask = settings.snakesBotMask and 0b1110
         val players = (0 until count).map { idx ->
+            val isBot = idx > 0 && ((safeMask and (1 shl idx)) != 0)
             SnakesPlayer(
                 index = idx,
-                name = resolvePlayerName(idx, settings),
+                name = if (isBot) "Bot $idx" else resolvePlayerName(idx, settings),
                 color = SnakesEngine.playerColors[idx],
-                position = 1
+                position = 1,
+                isBot = isBot
             )
         }
         _uiState.value = SnakesUiState(
             playerCount = count,
+            botMask = safeMask,
             players = players,
             currentTurnIndex = 0,
             diceValue = 1,
@@ -78,7 +97,31 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
         )
     }
 
-    fun rollDice() {
+    fun rollDiceFromUser() {
+        val cur = _uiState.value
+        val active = cur.players.getOrNull(cur.currentTurnIndex) ?: return
+        if (active.isBot) return
+        performRoll()
+    }
+
+    private fun scheduleBotTurnIfNeeded() {
+        botAutoJob?.cancel()
+        val cur = _uiState.value
+        if (cur.winnerIndex != null || cur.isRolling || cur.isMoving) return
+        val active = cur.players.getOrNull(cur.currentTurnIndex) ?: return
+        if (!active.isBot) return
+
+        botAutoJob = viewModelScope.launch {
+            delay(650L)
+            val latest = _uiState.value
+            val latestActive = latest.players.getOrNull(latest.currentTurnIndex) ?: return@launch
+            if (latestActive.isBot && latest.winnerIndex == null && !latest.isRolling && !latest.isMoving) {
+                performRoll()
+            }
+        }
+    }
+
+    private fun performRoll() {
         val current = _uiState.value
         if (current.isRolling || current.isMoving || current.winnerIndex != null) return
 
@@ -86,7 +129,13 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
         soundEngine.playDiceRoll(settings.soundEnabled, settings.vibrationEnabled)
 
         rollJob = viewModelScope.launch {
-            _uiState.update { it.copy(isRolling = true, statusLog = "Menggoncang dadu...") }
+            val activeAtStart = _uiState.value.players[_uiState.value.currentTurnIndex]
+            _uiState.update {
+                it.copy(
+                    isRolling = true,
+                    statusLog = if (activeAtStart.isBot) "${activeAtStart.name} membaling dadu..." else "Menggoncang dadu..."
+                )
+            }
 
             repeat(7) {
                 _uiState.update { it.copy(diceValue = Random.nextInt(1, 7)) }
@@ -111,6 +160,7 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
                         statusLog = "${activePlayer.name} dapat 6 tiga kali! Giliran batal → $nextName"
                     )
                 }
+                scheduleBotTurnIfNeeded()
                 return@launch
             }
 
@@ -197,6 +247,7 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
                     )
                 }
             }
+            scheduleBotTurnIfNeeded()
         }
     }
 
@@ -216,5 +267,11 @@ class SnakesViewModel(application: Application) : AndroidViewModel(application) 
             2 -> settings.snakesPlayer3Name
             else -> settings.snakesPlayer4Name
         }
+    }
+
+    override fun onCleared() {
+        rollJob?.cancel()
+        botAutoJob?.cancel()
+        super.onCleared()
     }
 }

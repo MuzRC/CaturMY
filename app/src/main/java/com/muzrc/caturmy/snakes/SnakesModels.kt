@@ -6,7 +6,8 @@ data class SnakesPlayer(
     val index: Int,
     val name: String,
     val color: Color,
-    val position: Int = 1 // Bermula di petak 1
+    val position: Int = 1,
+    val isBot: Boolean = false
 )
 
 data class BoardLink(
@@ -17,6 +18,7 @@ data class BoardLink(
 
 data class SnakesUiState(
     val playerCount: Int = 2,
+    val botMask: Int = 0, // Bitmask untuk pemain 1..3 (bit 1=P2, bit 2=P3, bit 3=P4)
     val players: List<SnakesPlayer> = emptyList(),
     val currentTurnIndex: Int = 0,
     val diceValue: Int = 1,

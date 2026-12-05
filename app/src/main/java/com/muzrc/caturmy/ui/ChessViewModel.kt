@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.muzrc.caturmy.audio.ChessSoundEngine
+import com.muzrc.caturmy.bot.BotDifficulty
+import com.muzrc.caturmy.chess.ChessBot
 import com.muzrc.caturmy.chess.ChessEngine
 import com.muzrc.caturmy.chess.ChessMove
 import com.muzrc.caturmy.chess.ChessSnapshot
@@ -15,6 +17,7 @@ import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
 import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 data class ChessUiState(
     val snapshot: ChessSnapshot = ChessEngine.initialSnapshot(),
@@ -32,6 +36,7 @@ data class ChessUiState(
     val blackTimeMillis: Long = 10 * 60 * 1000L,
     val clockStarted: Boolean = false,
     val canUndo: Boolean = false,
+    val isBotThinking: Boolean = false,
     val settings: AppSettings = AppSettings(),
     val matchHistory: List<MatchRecord> = emptyList()
 )
@@ -43,6 +48,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private val undoStack = ArrayDeque<ChessSnapshot>()
     private var clockJob: Job? = null
+    private var botJob: Job? = null
     private var recordSavedForCurrentGame = false
 
     private val _uiState = MutableStateFlow(ChessUiState())
@@ -64,7 +70,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun onSquareClicked(square: Square) {
         val current = _uiState.value
         val snap = current.snapshot
-        if (snap.status.isGameOver() || current.pendingPromotionMove != null) return
+        if (snap.status.isGameOver() || current.pendingPromotionMove != null || current.isBotThinking) return
+        if (current.settings.chessVsBot && snap.turn == PieceColor.BLACK) return
 
         val matchingMove = current.legalMoves.firstOrNull { it.to == square }
         if (matchingMove != null) {
@@ -124,15 +131,48 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
         if (nextSnap.status.isGameOver()) {
             stopClock()
+            cancelBot()
             saveMatchResultIfNeeded(nextSnap)
         } else {
             ensureClockRunning()
+            triggerBotIfNeeded()
+        }
+    }
+
+    private fun triggerBotIfNeeded() {
+        val state = _uiState.value
+        if (!state.settings.chessVsBot) return
+        if (state.snapshot.turn != PieceColor.BLACK || state.snapshot.status.isGameOver()) return
+
+        cancelBot()
+        val difficulty = BotDifficulty.fromCode(state.settings.chessBotLevel)
+        botJob = viewModelScope.launch {
+            _uiState.update { it.copy(isBotThinking = true) }
+            delay(350L)
+            val snapBefore = _uiState.value.snapshot
+            if (snapBefore.status.isGameOver() || snapBefore.turn != PieceColor.BLACK || !_uiState.value.settings.chessVsBot) {
+                _uiState.update { it.copy(isBotThinking = false) }
+                return@launch
+            }
+            val chosen = withContext(Dispatchers.Default) {
+                ChessBot.chooseMove(snapBefore, difficulty)
+            }
+            _uiState.update { it.copy(isBotThinking = false) }
+            if (chosen != null && _uiState.value.snapshot == snapBefore) {
+                executeMove(chosen, PieceType.QUEEN)
+            }
         }
     }
 
     fun undoLastMove() {
         if (undoStack.isEmpty()) return
-        val prev = undoStack.removeLast()
+        cancelBot()
+        val vsBot = _uiState.value.settings.chessVsBot
+        var prev = undoStack.removeLast()
+        // Jika lawan Bot dan sekarang giliran Putih, undur satu lagi supaya balik ke giliran Putih sebelumnya
+        if (vsBot && prev.turn == PieceColor.BLACK && undoStack.isNotEmpty()) {
+            prev = undoStack.removeLast()
+        }
         recordSavedForCurrentGame = false
         _uiState.update {
             it.copy(
@@ -140,11 +180,13 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 selectedSquare = null,
                 legalMoves = emptyList(),
                 pendingPromotionMove = null,
+                isBotThinking = false,
                 canUndo = undoStack.isNotEmpty()
             )
         }
         if (prev.moveHistory.isNotEmpty()) {
             ensureClockRunning()
+            triggerBotIfNeeded()
         } else {
             stopClock()
         }
@@ -152,6 +194,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     fun newGame() {
         stopClock()
+        cancelBot()
         undoStack.clear()
         recordSavedForCurrentGame = false
         val mins = _uiState.value.settings.timeControlMinutes
@@ -165,6 +208,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 whiteTimeMillis = ms,
                 blackTimeMillis = ms,
                 clockStarted = false,
+                isBotThinking = false,
                 canUndo = false
             )
         }
@@ -173,7 +217,10 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     fun resignCurrentPlayer() {
         val snap = _uiState.value.snapshot
         if (snap.status.isGameOver()) return
-        val nextStatus = if (snap.turn == PieceColor.WHITE) {
+        cancelBot()
+        val nextStatus = if (_uiState.value.settings.chessVsBot) {
+            GameStatus.RESIGN_BLACK_WINS
+        } else if (snap.turn == PieceColor.WHITE) {
             GameStatus.RESIGN_BLACK_WINS
         } else {
             GameStatus.RESIGN_WHITE_WINS
@@ -182,18 +229,19 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         stopClock()
         val s = _uiState.value.settings
         soundEngine.playGameOver(s.soundEnabled, s.vibrationEnabled)
-        _uiState.update { it.copy(snapshot = ended, selectedSquare = null, legalMoves = emptyList()) }
+        _uiState.update { it.copy(snapshot = ended, selectedSquare = null, legalMoves = emptyList(), isBotThinking = false) }
         saveMatchResultIfNeeded(ended)
     }
 
     fun declareDraw() {
         val snap = _uiState.value.snapshot
         if (snap.status.isGameOver()) return
+        cancelBot()
         val ended = snap.copy(status = GameStatus.DRAW_AGREEMENT)
         stopClock()
         val s = _uiState.value.settings
         soundEngine.playGameOver(s.soundEnabled, s.vibrationEnabled)
-        _uiState.update { it.copy(snapshot = ended, selectedSquare = null, legalMoves = emptyList()) }
+        _uiState.update { it.copy(snapshot = ended, selectedSquare = null, legalMoves = emptyList(), isBotThinking = false) }
         saveMatchResultIfNeeded(ended)
     }
 
@@ -204,17 +252,22 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateSettings(newSettings: AppSettings) {
-        val oldTime = _uiState.value.settings.timeControlMinutes
+        val oldSettings = _uiState.value.settings
         prefs.saveSettings(newSettings)
         val latest = prefs.loadSettings()
         _uiState.update { state ->
-            val resetClocks = !state.clockStarted && oldTime != latest.timeControlMinutes
+            val resetClocks = !state.clockStarted && oldSettings.timeControlMinutes != latest.timeControlMinutes
             val ms = latest.timeControlMinutes * 60_000L
             state.copy(
                 settings = latest,
                 whiteTimeMillis = if (resetClocks) ms else state.whiteTimeMillis,
                 blackTimeMillis = if (resetClocks) ms else state.blackTimeMillis
             )
+        }
+        if (latest.chessVsBot) {
+            triggerBotIfNeeded()
+        } else {
+            cancelBot()
         }
     }
 
@@ -242,8 +295,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     val nextMs = (state.whiteTimeMillis - 200L).coerceAtLeast(0L)
                     if (nextMs == 0L) {
                         val ended = state.snapshot.copy(status = GameStatus.TIMEOUT_BLACK_WINS)
+                        cancelBot()
                         soundEngine.playGameOver(state.settings.soundEnabled, state.settings.vibrationEnabled)
-                        _uiState.update { it.copy(whiteTimeMillis = 0L, snapshot = ended) }
+                        _uiState.update { it.copy(whiteTimeMillis = 0L, snapshot = ended, isBotThinking = false) }
                         saveMatchResultIfNeeded(ended)
                         break
                     } else {
@@ -253,8 +307,9 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                     val nextMs = (state.blackTimeMillis - 200L).coerceAtLeast(0L)
                     if (nextMs == 0L) {
                         val ended = state.snapshot.copy(status = GameStatus.TIMEOUT_WHITE_WINS)
+                        cancelBot()
                         soundEngine.playGameOver(state.settings.soundEnabled, state.settings.vibrationEnabled)
-                        _uiState.update { it.copy(blackTimeMillis = 0L, snapshot = ended) }
+                        _uiState.update { it.copy(blackTimeMillis = 0L, snapshot = ended, isBotThinking = false) }
                         saveMatchResultIfNeeded(ended)
                         break
                     } else {
@@ -270,17 +325,28 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         clockJob = null
     }
 
+    private fun cancelBot() {
+        botJob?.cancel()
+        botJob = null
+        _uiState.update { it.copy(isBotThinking = false) }
+    }
+
     private fun saveMatchResultIfNeeded(snap: ChessSnapshot) {
         if (recordSavedForCurrentGame) return
         recordSavedForCurrentGame = true
         val s = _uiState.value.settings
+        val blackLabel = if (s.chessVsBot) {
+            "Bot (${BotDifficulty.fromCode(s.chessBotLevel).labelBm})"
+        } else {
+            s.chessBlackName
+        }
         val resultLabel = when (snap.status) {
             GameStatus.CHECKMATE_WHITE_WINS -> "${s.chessWhiteName} Menang (Checkmate)"
-            GameStatus.CHECKMATE_BLACK_WINS -> "${s.chessBlackName} Menang (Checkmate)"
+            GameStatus.CHECKMATE_BLACK_WINS -> "$blackLabel Menang (Checkmate)"
             GameStatus.TIMEOUT_WHITE_WINS -> "${s.chessWhiteName} Menang (Masa Tamat)"
-            GameStatus.TIMEOUT_BLACK_WINS -> "${s.chessBlackName} Menang (Masa Tamat)"
+            GameStatus.TIMEOUT_BLACK_WINS -> "$blackLabel Menang (Masa Tamat)"
             GameStatus.RESIGN_WHITE_WINS -> "${s.chessWhiteName} Menang (Lawan Menyerah)"
-            GameStatus.RESIGN_BLACK_WINS -> "${s.chessBlackName} Menang (Lawan Menyerah)"
+            GameStatus.RESIGN_BLACK_WINS -> "$blackLabel Menang (Lawan Menyerah)"
             GameStatus.STALEMATE -> "Seri (Stalemate)"
             GameStatus.DRAW_INSUFFICIENT_MATERIAL -> "Seri (Buah Tidak Mencukupi)"
             GameStatus.DRAW_FIFTY_MOVE -> "Seri (Peraturan 50 Langkah)"
@@ -291,7 +357,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             id = System.currentTimeMillis(),
             gameType = GameTypes.CHESS,
             whiteName = s.chessWhiteName,
-            blackName = s.chessBlackName,
+            blackName = blackLabel,
             resultText = resultLabel,
             totalMoves = snap.moveHistory.size,
             timestamp = System.currentTimeMillis()
@@ -302,6 +368,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     override fun onCleared() {
         stopClock()
+        cancelBot()
         super.onCleared()
     }
 }

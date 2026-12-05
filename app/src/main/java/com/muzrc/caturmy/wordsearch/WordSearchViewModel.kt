@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.muzrc.caturmy.audio.ChessSoundEngine
+import com.muzrc.caturmy.bot.BotDifficulty
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
@@ -15,12 +16,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.Locale
+import kotlin.random.Random
 
 class WordSearchViewModel(application: Application) : AndroidViewModel(application) {
 
     private val prefs = AppPreferences(application)
     private val soundEngine = ChessSoundEngine(application)
     private var timerJob: Job? = null
+    private var botRaceJob: Job? = null
     private var lastDraggedCell: GridCell? = null
 
     private val _uiState = MutableStateFlow(WordSearchUiState())
@@ -32,7 +35,8 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
             it.copy(
                 soloPlayerName = s.wordSoloName,
                 player1Name = s.wordPlayer1Name,
-                player2Name = s.wordPlayer2Name
+                player2Name = s.wordPlayer2Name,
+                botDifficulty = BotDifficulty.fromCode(s.wordBotLevel)
             )
         }
         startNewGame()
@@ -48,6 +52,19 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
         if (_uiState.value.mode == mode) return
         _uiState.update { it.copy(mode = mode) }
         startNewGame()
+    }
+
+    fun cycleBotDifficulty() {
+        val next = when (_uiState.value.botDifficulty) {
+            BotDifficulty.EASY -> BotDifficulty.MEDIUM
+            BotDifficulty.MEDIUM -> BotDifficulty.HARD
+            BotDifficulty.HARD -> BotDifficulty.EASY
+        }
+        prefs.saveWordBotLevel(next.code)
+        _uiState.update { it.copy(botDifficulty = next) }
+        if (_uiState.value.mode == WordGameMode.BOT && !_uiState.value.isCompleted) {
+            startBotRaceLoop()
+        }
     }
 
     fun setDifficulty(difficulty: WordDifficulty) {
@@ -83,6 +100,7 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
 
     fun startNewGame() {
         stopTimer()
+        stopBotRace()
         val cur = _uiState.value
         val s = prefs.loadSettings()
         val puzzle = WordSearchEngine.generatePuzzle(cur.language, cur.category, cur.difficulty)
@@ -97,6 +115,11 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
                 "Giliran: ${s.wordPlayer1Name}"
             } else {
                 "Turn: ${s.wordPlayer1Name}"
+            }
+            WordGameMode.BOT -> if (cur.language == WordLanguage.BM) {
+                "Lumba cari kata lawan Bot (${cur.botDifficulty.labelBm})!"
+            } else {
+                "Race against Bot (${cur.botDifficulty.labelEn})!"
             }
         }
 
@@ -118,6 +141,41 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
             statusText = initialStatus
         )
         startTimer()
+        if (cur.mode == WordGameMode.BOT) {
+            startBotRaceLoop()
+        }
+    }
+
+    private fun startBotRaceLoop() {
+        stopBotRace()
+        botRaceJob = viewModelScope.launch {
+            while (true) {
+                val cur = _uiState.value
+                if (cur.isCompleted || cur.mode != WordGameMode.BOT) break
+
+                val delayRange = when (cur.botDifficulty) {
+                    BotDifficulty.EASY -> 11_000L..17_000L
+                    BotDifficulty.MEDIUM -> 6_500L..11_000L
+                    BotDifficulty.HARD -> 3_800L..6_800L
+                }
+                delay(Random.nextLong(delayRange.first, delayRange.last + 1))
+
+                val latest = _uiState.value
+                if (latest.isCompleted || latest.mode != WordGameMode.BOT) break
+
+                val foundSet = latest.foundWords.map { it.word }.toSet()
+                val remaining = latest.placedWords.filter { !foundSet.contains(it.word) }
+                if (remaining.isEmpty()) break
+
+                val pick = remaining.random()
+                recordWordFoundBy(pick, finderIndex = 1)
+            }
+        }
+    }
+
+    private fun stopBotRace() {
+        botRaceJob?.cancel()
+        botRaceJob = null
     }
 
     fun onDragStart(cell: GridCell) {
@@ -152,71 +210,16 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
             return
         }
 
-        val s = prefs.loadSettings()
         val foundSet = state.foundWords.map { it.word }.toSet()
-
         val matched = state.placedWords.firstOrNull { pw ->
             !foundSet.contains(pw.word) && (pw.cells == selection || pw.cells.reversed() == selection)
         }
 
         if (matched != null) {
-            val finderIndex = if (state.mode == WordGameMode.SOLO) 0 else state.activePlayerIndex
-            val newFound = state.foundWords + FoundWord(
-                word = matched.word,
-                cells = matched.cells,
-                foundByPlayer = finderIndex
-            )
-            val newP1Score = if (finderIndex == 0) state.player1Score + 1 else state.player1Score
-            val newP2Score = if (finderIndex == 1) state.player2Score + 1 else state.player2Score
-            val allFound = newFound.size >= state.placedWords.size
-
-            val clearHint = if (state.hintCell != null && matched.cells.contains(state.hintCell)) null else state.hintCell
-
-            if (allFound) {
-                stopTimer()
-                soundEngine.playGameOver(s.soundEnabled, s.vibrationEnabled)
-                val completeMsg = buildCompletionStatus(state, newP1Score, newP2Score)
-                saveHistoryRecord(state, newP1Score, newP2Score, newFound.size)
-                _uiState.update {
-                    it.copy(
-                        foundWords = newFound,
-                        currentSelection = emptyList(),
-                        hintCell = null,
-                        player1Score = newP1Score,
-                        player2Score = newP2Score,
-                        isCompleted = true,
-                        statusText = completeMsg
-                    )
-                }
-            } else {
-                soundEngine.playWordFound(s.soundEnabled, s.vibrationEnabled)
-                val statusMsg = if (state.mode == WordGameMode.SOLO) {
-                    if (state.language == WordLanguage.BM) {
-                        "Jumpa: ${matched.word} (${newFound.size}/${state.placedWords.size})"
-                    } else {
-                        "Found: ${matched.word} (${newFound.size}/${state.placedWords.size})"
-                    }
-                } else {
-                    val finderName = if (finderIndex == 0) state.player1Name else state.player2Name
-                    if (state.language == WordLanguage.BM) {
-                        "$finderName jumpa ${matched.word}! Sambung giliran."
-                    } else {
-                        "$finderName found ${matched.word}! Go again."
-                    }
-                }
-
-                _uiState.update {
-                    it.copy(
-                        foundWords = newFound,
-                        currentSelection = emptyList(),
-                        hintCell = clearHint,
-                        player1Score = newP1Score,
-                        player2Score = newP2Score,
-                        statusText = statusMsg
-                    )
-                }
-            }
+            val finderIndex = if (state.mode == WordGameMode.DUAL) state.activePlayerIndex else 0
+            recordWordFoundBy(matched, finderIndex)
         } else {
+            val s = prefs.loadSettings()
             soundEngine.playWordWrong(s.soundEnabled, s.vibrationEnabled)
             if (state.mode == WordGameMode.DUAL) {
                 val nextTurn = if (state.activePlayerIndex == 0) 1 else 0
@@ -235,6 +238,72 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
                 }
             } else {
                 _uiState.update { it.copy(currentSelection = emptyList()) }
+            }
+        }
+    }
+
+    private fun recordWordFoundBy(matched: PlacedWord, finderIndex: Int) {
+        val state = _uiState.value
+        if (state.isCompleted) return
+        if (state.foundWords.any { it.word == matched.word }) return
+
+        val s = prefs.loadSettings()
+        val newFound = state.foundWords + FoundWord(
+            word = matched.word,
+            cells = matched.cells,
+            foundByPlayer = finderIndex
+        )
+        val newP1Score = if (finderIndex == 0) state.player1Score + 1 else state.player1Score
+        val newP2Score = if (finderIndex == 1) state.player2Score + 1 else state.player2Score
+        val allFound = newFound.size >= state.placedWords.size
+        val clearHint = if (state.hintCell != null && matched.cells.contains(state.hintCell)) null else state.hintCell
+
+        if (allFound) {
+            stopTimer()
+            stopBotRace()
+            soundEngine.playGameOver(s.soundEnabled, s.vibrationEnabled)
+            val completeMsg = buildCompletionStatus(state, newP1Score, newP2Score)
+            saveHistoryRecord(state, newP1Score, newP2Score, newFound.size)
+            _uiState.update {
+                it.copy(
+                    foundWords = newFound,
+                    currentSelection = emptyList(),
+                    hintCell = null,
+                    player1Score = newP1Score,
+                    player2Score = newP2Score,
+                    isCompleted = true,
+                    statusText = completeMsg
+                )
+            }
+        } else {
+            soundEngine.playWordFound(s.soundEnabled, s.vibrationEnabled)
+            val statusMsg = when (state.mode) {
+                WordGameMode.SOLO -> if (state.language == WordLanguage.BM) {
+                    "Jumpa: ${matched.word} (${newFound.size}/${state.placedWords.size})"
+                } else {
+                    "Found: ${matched.word} (${newFound.size}/${state.placedWords.size})"
+                }
+                WordGameMode.DUAL -> {
+                    val finderName = if (finderIndex == 0) state.player1Name else state.player2Name
+                    if (state.language == WordLanguage.BM) "$finderName jumpa ${matched.word}! Sambung giliran."
+                    else "$finderName found ${matched.word}! Go again."
+                }
+                WordGameMode.BOT -> {
+                    val finderName = if (finderIndex == 0) state.player1Name else "Bot"
+                    if (state.language == WordLanguage.BM) "$finderName dapat ${matched.word}!"
+                    else "$finderName got ${matched.word}!"
+                }
+            }
+
+            _uiState.update {
+                it.copy(
+                    foundWords = newFound,
+                    currentSelection = if (finderIndex == 0) emptyList() else it.currentSelection,
+                    hintCell = clearHint,
+                    player1Score = newP1Score,
+                    player2Score = newP2Score,
+                    statusText = statusMsg
+                )
             }
         }
     }
@@ -267,30 +336,18 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun buildCompletionStatus(state: WordSearchUiState, p1Score: Int, p2Score: Int): String {
+        val p2Label = if (state.mode == WordGameMode.BOT) "Bot" else state.player2Name
         return if (state.mode == WordGameMode.SOLO) {
             val timeStr = formatDuration(state.elapsedSeconds)
-            if (state.language == WordLanguage.BM) {
-                "TAHNIAH ${state.soloPlayerName}! Tamat dalam $timeStr."
-            } else {
-                "CONGRATS ${state.soloPlayerName}! Finished in $timeStr."
-            }
+            if (state.language == WordLanguage.BM) "TAHNIAH ${state.soloPlayerName}! Tamat dalam $timeStr."
+            else "CONGRATS ${state.soloPlayerName}! Finished in $timeStr."
         } else {
             when {
-                p1Score > p2Score -> if (state.language == WordLanguage.BM) {
-                    "${state.player1Name} Menang ($p1Score - $p2Score)!"
-                } else {
-                    "${state.player1Name} Wins ($p1Score - $p2Score)!"
-                }
-                p2Score > p1Score -> if (state.language == WordLanguage.BM) {
-                    "${state.player2Name} Menang ($p2Score - $p1Score)!"
-                } else {
-                    "${state.player2Name} Wins ($p2Score - $p1Score)!"
-                }
-                else -> if (state.language == WordLanguage.BM) {
-                    "Seri ($p1Score - $p2Score)!"
-                } else {
-                    "Draw ($p1Score - $p2Score)!"
-                }
+                p1Score > p2Score -> if (state.language == WordLanguage.BM) "${state.player1Name} Menang ($p1Score - $p2Score)!"
+                else "${state.player1Name} Wins ($p1Score - $p2Score)!"
+                p2Score > p1Score -> if (state.language == WordLanguage.BM) "$p2Label Menang ($p2Score - $p1Score)!"
+                else "$p2Label Wins ($p2Score - $p1Score)!"
+                else -> if (state.language == WordLanguage.BM) "Seri ($p1Score - $p2Score)!" else "Draw ($p1Score - $p2Score)!"
             }
         }
     }
@@ -300,8 +357,8 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
         val catName = state.category.displayName(state.language)
         val timeStr = formatDuration(state.elapsedSeconds)
 
-        val record = if (state.mode == WordGameMode.SOLO) {
-            MatchRecord(
+        val record = when (state.mode) {
+            WordGameMode.SOLO -> MatchRecord(
                 id = System.currentTimeMillis(),
                 gameType = GameTypes.WORD_SEARCH,
                 whiteName = "${state.soloPlayerName} (Solo • $langTag)",
@@ -310,21 +367,39 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
                 totalMoves = wordCount,
                 timestamp = System.currentTimeMillis()
             )
-        } else {
-            val winnerLabel = when {
-                p1Score > p2Score -> "${state.player1Name} Menang ($p1Score - $p2Score)"
-                p2Score > p1Score -> "${state.player2Name} Menang ($p2Score - $p1Score)"
-                else -> "Seri ($p1Score - $p2Score)"
+            WordGameMode.DUAL -> {
+                val winnerLabel = when {
+                    p1Score > p2Score -> "${state.player1Name} Menang ($p1Score - $p2Score)"
+                    p2Score > p1Score -> "${state.player2Name} Menang ($p2Score - $p1Score)"
+                    else -> "Seri ($p1Score - $p2Score)"
+                }
+                MatchRecord(
+                    id = System.currentTimeMillis(),
+                    gameType = GameTypes.WORD_SEARCH,
+                    whiteName = "${state.player1Name} vs ${state.player2Name}",
+                    blackName = "$catName ($langTag)",
+                    resultText = winnerLabel,
+                    totalMoves = wordCount,
+                    timestamp = System.currentTimeMillis()
+                )
             }
-            MatchRecord(
-                id = System.currentTimeMillis(),
-                gameType = GameTypes.WORD_SEARCH,
-                whiteName = "${state.player1Name} vs ${state.player2Name}",
-                blackName = "$catName ($langTag)",
-                resultText = winnerLabel,
-                totalMoves = wordCount,
-                timestamp = System.currentTimeMillis()
-            )
+            WordGameMode.BOT -> {
+                val botName = "Bot (${state.botDifficulty.labelBm})"
+                val winnerLabel = when {
+                    p1Score > p2Score -> "${state.player1Name} Menang ($p1Score - $p2Score)"
+                    p2Score > p1Score -> "$botName Menang ($p2Score - $p1Score)"
+                    else -> "Seri ($p1Score - $p2Score)"
+                }
+                MatchRecord(
+                    id = System.currentTimeMillis(),
+                    gameType = GameTypes.WORD_SEARCH,
+                    whiteName = "${state.player1Name} vs $botName",
+                    blackName = "$catName ($langTag)",
+                    resultText = winnerLabel,
+                    totalMoves = wordCount,
+                    timestamp = System.currentTimeMillis()
+                )
+            }
         }
         prefs.addMatchRecord(record)
     }
@@ -353,6 +428,7 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
 
     override fun onCleared() {
         stopTimer()
+        stopBotRace()
         super.onCleared()
     }
 }

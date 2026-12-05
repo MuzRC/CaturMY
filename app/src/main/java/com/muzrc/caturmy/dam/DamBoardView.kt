@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,6 +27,7 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -61,6 +61,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muzrc.caturmy.bot.BotDifficulty
 import com.muzrc.caturmy.ui.theme.BorderGray
 import com.muzrc.caturmy.ui.theme.CardSurface
 import com.muzrc.caturmy.ui.theme.DeepSurface
@@ -68,7 +69,6 @@ import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
 
-// Palet khas Dam Merah & Hitam dengan kontras tinggi
 private val DamBoardRedSquare = Color(0xFF8B1E1E)
 private val DamBoardDarkSquare = Color(0xFF1F1F1F)
 private val DamBoardSelectedSquare = Color(0xFF4E4E4E)
@@ -90,6 +90,7 @@ fun DamGameScreen(
 
     val redLeft = remember(snap.board) { DamEngine.countPieces(snap.board, DamColor.RED) }
     val blackLeft = remember(snap.board) { DamEngine.countPieces(snap.board, DamColor.BLACK) }
+    val blackDisplayName = if (uiState.vsBot) "Bot (${uiState.botDifficulty.labelBm})" else uiState.blackPlayerName
 
     BoxWithConstraints(
         modifier = Modifier
@@ -125,19 +126,20 @@ fun DamGameScreen(
                     verticalArrangement = Arrangement.SpaceBetween
                 ) {
                     DamPlayerBanner(
-                        name = uiState.blackPlayerName,
+                        name = blackDisplayName,
                         color = DamColor.BLACK,
+                        isBot = uiState.vsBot,
                         isActiveTurn = snap.turn == DamColor.BLACK && !snap.status.isGameOver(),
                         piecesRemaining = blackLeft,
                         capturedCount = snap.capturedByBlack,
                         rotate180 = false,
-                        onEditName = { showNameDialog = true }
+                        onEditName = { if (uiState.vsBot) showSettingsDialog = true else showNameDialog = true }
                     )
 
                     DamInfoCard(uiState = uiState)
 
                     DamActionButtonsRow(
-                        canUndo = uiState.canUndo,
+                        canUndo = uiState.canUndo && !uiState.isBotThinking,
                         isGameOver = snap.status.isGameOver(),
                         onUndo = { viewModel.undoLastMove() },
                         onDraw = { viewModel.declareDraw() },
@@ -149,6 +151,7 @@ fun DamGameScreen(
                     DamPlayerBanner(
                         name = uiState.redPlayerName,
                         color = DamColor.RED,
+                        isBot = false,
                         isActiveTurn = snap.turn == DamColor.RED && !snap.status.isGameOver(),
                         piecesRemaining = redLeft,
                         capturedCount = snap.capturedByRed,
@@ -164,13 +167,14 @@ fun DamGameScreen(
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
                 DamPlayerBanner(
-                    name = uiState.blackPlayerName,
+                    name = blackDisplayName,
                     color = DamColor.BLACK,
+                    isBot = uiState.vsBot,
                     isActiveTurn = snap.turn == DamColor.BLACK && !snap.status.isGameOver(),
                     piecesRemaining = blackLeft,
                     capturedCount = snap.capturedByBlack,
-                    rotate180 = uiState.tabletopMode,
-                    onEditName = { showNameDialog = true }
+                    rotate180 = uiState.tabletopMode && !uiState.vsBot,
+                    onEditName = { if (uiState.vsBot) showSettingsDialog = true else showNameDialog = true }
                 )
 
                 DamStatusText(uiState = uiState)
@@ -184,6 +188,7 @@ fun DamGameScreen(
                 DamPlayerBanner(
                     name = uiState.redPlayerName,
                     color = DamColor.RED,
+                    isBot = false,
                     isActiveTurn = snap.turn == DamColor.RED && !snap.status.isGameOver(),
                     piecesRemaining = redLeft,
                     capturedCount = snap.capturedByRed,
@@ -192,7 +197,7 @@ fun DamGameScreen(
                 )
 
                 DamActionButtonsRow(
-                    canUndo = uiState.canUndo,
+                    canUndo = uiState.canUndo && !uiState.isBotThinking,
                     isGameOver = snap.status.isGameOver(),
                     onUndo = { viewModel.undoLastMove() },
                     onDraw = { viewModel.declareDraw() },
@@ -222,9 +227,11 @@ fun DamGameScreen(
             flyingKing = uiState.flyingKing,
             tabletopMode = uiState.tabletopMode,
             showLegalHints = uiState.showLegalHints,
+            vsBot = uiState.vsBot,
+            botDifficulty = uiState.botDifficulty,
             onDismiss = { showSettingsDialog = false },
-            onUpdate = { size, flying, tabletop, hints ->
-                viewModel.updateDamOptions(size, flying, tabletop, hints)
+            onUpdate = { size, flying, tabletop, hints, bot, diff ->
+                viewModel.updateDamOptions(size, flying, tabletop, hints, bot, diff)
             }
         )
     }
@@ -273,10 +280,9 @@ private fun DamBoardGrid(
                             modifier = Modifier
                                 .size(squareSize)
                                 .background(bgColor)
-                                .clickable(enabled = isPlayable) { onSquareClick(sq) },
+                                .clickable(enabled = isPlayable && !uiState.isBotThinking) { onSquareClick(sq) },
                             contentAlignment = Alignment.Center
                         ) {
-                            // Petunjuk buah wajib makan (bingkai halus pada petak)
                             if (isMandatoryPiece && !isSelected) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     drawRect(
@@ -286,7 +292,6 @@ private fun DamBoardGrid(
                                 }
                             }
 
-                            // Petunjuk petak sasaran sah
                             if (isLegalTarget) {
                                 Canvas(modifier = Modifier.fillMaxSize()) {
                                     drawCircle(
@@ -296,9 +301,8 @@ private fun DamBoardGrid(
                                 }
                             }
 
-                            // Buah Dam Merah & Hitam dengan BINGKAI PUTIH jelas
                             if (piece != null) {
-                                val rot = if (uiState.tabletopMode && piece.color == DamColor.BLACK) 180f else 0f
+                                val rot = if (uiState.tabletopMode && !uiState.vsBot && piece.color == DamColor.BLACK) 180f else 0f
                                 DamPieceView(
                                     piece = piece,
                                     isSelected = isSelected,
@@ -329,34 +333,15 @@ private fun DamPieceView(
         val center = Offset(size.width / 2f, size.height / 2f)
         val borderWidth = (size.minDimension * 0.085f).coerceAtLeast(2.2f)
 
-        // Bayang halus bawah buah
-        drawCircle(
-            color = Color(0x66000000),
-            radius = r * 0.96f,
-            center = center + Offset(1.5f, 2f)
-        )
-
-        // Badan utama buah dam
-        drawCircle(
-            color = bodyColor,
-            radius = r * 0.92f,
-            center = center
-        )
-
-        // Gelung dalam bertekstur (gaya buah dam sebenar)
-        drawCircle(
-            color = innerColor,
-            radius = r * 0.66f,
-            center = center
-        )
+        drawCircle(color = Color(0x66000000), radius = r * 0.96f, center = center + Offset(1.5f, 2f))
+        drawCircle(color = bodyColor, radius = r * 0.92f, center = center)
+        drawCircle(color = innerColor, radius = r * 0.66f, center = center)
         drawCircle(
             color = Color(0x44FFFFFF),
             radius = r * 0.66f,
             center = center,
             style = Stroke(width = (borderWidth * 0.45f).coerceAtLeast(1f))
         )
-
-        // Bingkai Putih jelas di sekeliling buah dam
         drawCircle(
             color = if (isSelected) DamCrownGold else PureWhite,
             radius = r * 0.92f,
@@ -364,7 +349,6 @@ private fun DamPieceView(
             style = Stroke(width = if (isSelected) borderWidth * 1.25f else borderWidth)
         )
 
-        // Mahkota Haji jika sudah naik King
         if (piece.isKing) {
             val w = size.width
             val h = size.height
@@ -396,6 +380,7 @@ private fun DamPieceView(
 private fun DamPlayerBanner(
     name: String,
     color: DamColor,
+    isBot: Boolean,
     isActiveTurn: Boolean,
     piecesRemaining: Int,
     capturedCount: Int,
@@ -440,6 +425,15 @@ private fun DamPlayerBanner(
                 Spacer(modifier = Modifier.width(8.dp))
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (isBot) {
+                            Icon(
+                                Icons.Default.SmartToy,
+                                contentDescription = "Bot",
+                                tint = DamCrownGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(5.dp))
+                        }
                         Text(
                             text = name,
                             color = PureWhite,
@@ -450,8 +444,8 @@ private fun DamPlayerBanner(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
-                            Icons.Default.Edit,
-                            contentDescription = "Sunting Nama",
+                            imageVector = if (isBot) Icons.Default.Settings else Icons.Default.Edit,
+                            contentDescription = "Sunting",
                             tint = MutedText,
                             modifier = Modifier.size(13.dp)
                         )
@@ -474,7 +468,7 @@ private fun DamPlayerBanner(
                         .padding(horizontal = 8.dp, vertical = 4.dp)
                 ) {
                     Text(
-                        text = "GILIRAN",
+                        text = if (isBot) "BOT" else "GILIRAN",
                         color = if (color == DamColor.RED) PureWhite else PureBlack,
                         fontWeight = FontWeight.ExtraBold,
                         fontSize = 10.sp
@@ -489,7 +483,7 @@ private fun DamPlayerBanner(
 private fun DamStatusText(uiState: DamUiState) {
     val snap = uiState.snapshot
     val text = buildStatusLabel(uiState)
-    val highlight = snap.lockedJumpSquare != null || uiState.mandatoryCaptureSquares.isNotEmpty()
+    val highlight = uiState.isBotThinking || snap.lockedJumpSquare != null || uiState.mandatoryCaptureSquares.isNotEmpty()
 
     Text(
         text = text,
@@ -522,7 +516,7 @@ private fun DamInfoCard(uiState: DamUiState) {
             )
             DamStatusText(uiState = uiState)
             Text(
-                text = "Hukum Wajib Makan: Aktif",
+                text = if (uiState.vsBot) "Mod: Lawan Bot (${uiState.botDifficulty.labelBm})" else "Mod: 2 Pemain • Wajib Makan Aktif",
                 color = MutedText,
                 fontSize = 11.sp
             )
@@ -532,17 +526,19 @@ private fun DamInfoCard(uiState: DamUiState) {
 
 private fun buildStatusLabel(uiState: DamUiState): String {
     val snap = uiState.snapshot
-    val activeName = if (snap.turn == DamColor.RED) uiState.redPlayerName else uiState.blackPlayerName
+    val blackLabel = if (uiState.vsBot) "Bot (${uiState.botDifficulty.labelBm})" else uiState.blackPlayerName
+    val activeName = if (snap.turn == DamColor.RED) uiState.redPlayerName else blackLabel
     return when (snap.status) {
         DamStatus.PLAYING -> when {
+            uiState.isBotThinking -> "Bot sedang fikir langkah..."
             snap.lockedJumpSquare != null -> "SAMBUNG MAKAN! Giliran $activeName"
             uiState.mandatoryCaptureSquares.isNotEmpty() -> "WAJIB MAKAN! Giliran $activeName"
-            else -> "Giliran: $activeName (${uiState.boardSize}x${uiState.boardSize} • ${if (uiState.flyingKing) "Haji Jauh" else "1 Petak"})"
+            else -> "Giliran: $activeName (${uiState.boardSize}x${uiState.boardSize})"
         }
         DamStatus.RED_WINS -> "TAMAT! ${uiState.redPlayerName} Menang"
-        DamStatus.BLACK_WINS -> "TAMAT! ${uiState.blackPlayerName} Menang"
+        DamStatus.BLACK_WINS -> "TAMAT! $blackLabel Menang"
         DamStatus.RESIGN_RED_WINS -> "${uiState.redPlayerName} Menang (Lawan Menyerah)"
-        DamStatus.RESIGN_BLACK_WINS -> "${uiState.blackPlayerName} Menang (Lawan Menyerah)"
+        DamStatus.RESIGN_BLACK_WINS -> "$blackLabel Menang (Lawan Menyerah)"
         DamStatus.DRAW_AGREEMENT -> "SERI (Persetujuan)"
         DamStatus.DRAW_NO_PROGRESS -> "SERI (60 Langkah Tanpa Makan)"
     }
@@ -666,16 +662,69 @@ private fun DamSettingsDialog(
     flyingKing: Boolean,
     tabletopMode: Boolean,
     showLegalHints: Boolean,
+    vsBot: Boolean,
+    botDifficulty: BotDifficulty,
     onDismiss: () -> Unit,
-    onUpdate: (Int, Boolean, Boolean, Boolean) -> Unit
+    onUpdate: (Int, Boolean, Boolean, Boolean, Boolean, BotDifficulty) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSurface,
         title = { Text("Tetapan Dam", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Suis Saiz Papan: 8x8, 10x10, 12x12
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                // Suis Lawan Bot Offline
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Icon(Icons.Default.SmartToy, contentDescription = null, tint = DamCrownGold, modifier = Modifier.size(18.dp))
+                        Text("Lawan Bot (Offline)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    }
+                    Switch(
+                        checked = vsBot,
+                        onCheckedChange = { onUpdate(boardSize, flyingKing, tabletopMode, showLegalHints, it, botDifficulty) },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PureBlack,
+                            checkedTrackColor = PureWhite,
+                            uncheckedThumbColor = MutedText,
+                            uncheckedTrackColor = DeepSurface
+                        )
+                    )
+                }
+
+                if (vsBot) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        BotDifficulty.entries.forEach { diff ->
+                            val selected = botDifficulty == diff
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(if (selected) PureWhite else DeepSurface, RoundedCornerShape(6.dp))
+                                    .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
+                                    .clickable { onUpdate(boardSize, flyingKing, tabletopMode, showLegalHints, vsBot, diff) }
+                                    .padding(vertical = 7.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = diff.labelBm,
+                                    color = if (selected) PureBlack else PureWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 11.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                HorizontalDivider(color = BorderGray)
+
+                // Saiz Papan
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Saiz Papan (Tukar = Mula Baru)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(
@@ -689,8 +738,8 @@ private fun DamSettingsDialog(
                                     .weight(1f)
                                     .background(if (selected) PureWhite else DeepSurface, RoundedCornerShape(6.dp))
                                     .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
-                                    .clickable { onUpdate(sz, flyingKing, tabletopMode, showLegalHints) }
-                                    .padding(vertical = 8.dp),
+                                    .clickable { onUpdate(sz, flyingKing, tabletopMode, showLegalHints, vsBot, botDifficulty) }
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -704,7 +753,7 @@ private fun DamSettingsDialog(
                     }
                 }
 
-                // Suis Gerak Haji: Meluncur Jauh vs 1 Petak
+                // Gerak Haji
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Gerak Buah Haji (King)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(
@@ -718,8 +767,8 @@ private fun DamSettingsDialog(
                                     .weight(1f)
                                     .background(if (selected) PureWhite else DeepSurface, RoundedCornerShape(6.dp))
                                     .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
-                                    .clickable { onUpdate(boardSize, isFlying, tabletopMode, showLegalHints) }
-                                    .padding(vertical = 8.dp),
+                                    .clickable { onUpdate(boardSize, isFlying, tabletopMode, showLegalHints, vsBot, botDifficulty) }
+                                    .padding(vertical = 7.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -736,17 +785,11 @@ private fun DamSettingsDialog(
                 HorizontalDivider(color = BorderGray)
 
                 DamToggleRow("Mod Meja 180°", tabletopMode) {
-                    onUpdate(boardSize, flyingKing, it, showLegalHints)
+                    onUpdate(boardSize, flyingKing, it, showLegalHints, vsBot, botDifficulty)
                 }
                 DamToggleRow("Petunjuk Langkah & Wajib Makan", showLegalHints) {
-                    onUpdate(boardSize, flyingKing, tabletopMode, it)
+                    onUpdate(boardSize, flyingKing, tabletopMode, it, vsBot, botDifficulty)
                 }
-
-                Text(
-                    text = "Hukum Wajib Makan & Makan Berantai sentiasa aktif.",
-                    color = MutedText,
-                    fontSize = 11.sp
-                )
             }
         },
         confirmButton = {

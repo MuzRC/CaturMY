@@ -33,6 +33,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -116,6 +117,7 @@ fun WordSearchGameScreen(
                         uiState = uiState,
                         onLanguage = { viewModel.setLanguage(it) },
                         onMode = { viewModel.setMode(it) },
+                        onCycleBotLevel = { viewModel.cycleBotDifficulty() },
                         onDifficulty = { viewModel.setDifficulty(it) },
                         onEditNames = { showNameDialog = true }
                     )
@@ -155,6 +157,7 @@ fun WordSearchGameScreen(
                     uiState = uiState,
                     onLanguage = { viewModel.setLanguage(it) },
                     onMode = { viewModel.setMode(it) },
+                    onCycleBotLevel = { viewModel.cycleBotDifficulty() },
                     onDifficulty = { viewModel.setDifficulty(it) },
                     onEditNames = { showNameDialog = true }
                 )
@@ -214,12 +217,13 @@ private fun WordTopSwitches(
     uiState: WordSearchUiState,
     onLanguage: (WordLanguage) -> Unit,
     onMode: (WordGameMode) -> Unit,
+    onCycleBotLevel: () -> Unit,
     onDifficulty: (WordDifficulty) -> Unit,
     onEditNames: () -> Unit
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         // Suis Bahasa (BM / EN)
@@ -232,15 +236,52 @@ private fun WordTopSwitches(
             }
         )
 
-        // Suis Mod (Solo / 2P)
-        CompactPill(
-            text = if (uiState.mode == WordGameMode.SOLO) "Solo" else "2P",
-            selected = true,
-            onClick = {
-                val next = if (uiState.mode == WordGameMode.SOLO) WordGameMode.DUAL else WordGameMode.SOLO
-                onMode(next)
+        // Suis Mod (Solo / 2P / Bot dengan ikon Robot)
+        Row(
+            modifier = Modifier
+                .background(PureWhite, RoundedCornerShape(8.dp))
+                .border(1.dp, PureWhite, RoundedCornerShape(8.dp))
+                .clickable {
+                    val next = when (uiState.mode) {
+                        WordGameMode.SOLO -> WordGameMode.DUAL
+                        WordGameMode.DUAL -> WordGameMode.BOT
+                        WordGameMode.BOT -> WordGameMode.SOLO
+                    }
+                    onMode(next)
+                }
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            if (uiState.mode == WordGameMode.BOT) {
+                Icon(
+                    Icons.Default.SmartToy,
+                    contentDescription = "Bot",
+                    tint = PureBlack,
+                    modifier = Modifier.size(13.dp)
+                )
             }
-        )
+            Text(
+                text = when (uiState.mode) {
+                    WordGameMode.SOLO -> "Solo"
+                    WordGameMode.DUAL -> "2P"
+                    WordGameMode.BOT -> "Bot"
+                },
+                color = PureBlack,
+                fontWeight = FontWeight.Bold,
+                fontSize = 11.sp,
+                maxLines = 1
+            )
+        }
+
+        // Tahap Bot bila dalam mod BOT
+        if (uiState.mode == WordGameMode.BOT) {
+            CompactPill(
+                text = if (uiState.language == WordLanguage.BM) uiState.botDifficulty.labelBm else uiState.botDifficulty.labelEn,
+                selected = false,
+                onClick = onCycleBotLevel
+            )
+        }
 
         // Saiz Grid (8x8 / 10x10 / 12x12)
         Row(
@@ -257,10 +298,10 @@ private fun WordTopSwitches(
             }
         }
 
-        // Butang Sunting Nama Pemain Khas Cari Kata
+        // Butang Sunting Nama Pemain
         Box(
             modifier = Modifier
-                .size(34.dp)
+                .size(32.dp)
                 .background(CardSurface, RoundedCornerShape(8.dp))
                 .border(1.dp, BorderGray, RoundedCornerShape(8.dp))
                 .clickable { onEditNames() },
@@ -270,7 +311,7 @@ private fun WordTopSwitches(
                 Icons.Default.Edit,
                 contentDescription = "Nama Pemain",
                 tint = PureWhite,
-                modifier = Modifier.size(16.dp)
+                modifier = Modifier.size(15.dp)
             )
         }
     }
@@ -288,14 +329,14 @@ private fun CompactPill(
             .background(if (selected) PureWhite else CardSurface, RoundedCornerShape(8.dp))
             .border(1.dp, if (selected) PureWhite else BorderGray, RoundedCornerShape(8.dp))
             .clickable { onClick() }
-            .padding(horizontal = 9.dp, vertical = 7.dp),
+            .padding(horizontal = 7.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = if (selected) PureBlack else PureWhite,
             fontWeight = FontWeight.Bold,
-            fontSize = 11.sp,
+            fontSize = 10.sp,
             maxLines = 1
         )
     }
@@ -363,12 +404,14 @@ private fun ScoreAndStatusCard(uiState: WordSearchUiState) {
                     )
                 }
             } else {
+                val isBotMode = uiState.mode == WordGameMode.BOT
+                val p1Active = (isBotMode || uiState.activePlayerIndex == 0) && !uiState.isCompleted
+                val p2Active = (!isBotMode && uiState.activePlayerIndex == 1) && !uiState.isCompleted
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    val p1Active = uiState.activePlayerIndex == 0 && !uiState.isCompleted
-                    val p2Active = uiState.activePlayerIndex == 1 && !uiState.isCompleted
                     Box(
                         modifier = Modifier
                             .weight(1f)
@@ -385,15 +428,25 @@ private fun ScoreAndStatusCard(uiState: WordSearchUiState) {
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Box(
+                    Row(
                         modifier = Modifier
                             .weight(1f)
                             .background(if (p2Active) PureWhite else DeepSurface, RoundedCornerShape(6.dp))
-                            .border(1.dp, if (p2Active) PureWhite else BorderGray, RoundedCornerShape(6.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .border(1.dp, if (p2Active || isBotMode) PureWhite else BorderGray, RoundedCornerShape(6.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
+                        if (isBotMode) {
+                            Icon(
+                                Icons.Default.SmartToy,
+                                contentDescription = "Bot",
+                                tint = Color(0xFFFFD54F),
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                         Text(
-                            text = "${uiState.player2Name}: ${uiState.player2Score}",
+                            text = if (isBotMode) "Bot: ${uiState.player2Score}" else "${uiState.player2Name}: ${uiState.player2Score}",
                             color = if (p2Active) PureBlack else PureWhite,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
@@ -471,7 +524,6 @@ private fun WordGridCanvas(
             else -> 13.sp
         }
 
-        // 1. Lapisan Canvas: garisan grid, petunjuk hint, dan highlight hitam-putih
         Canvas(modifier = Modifier.fillMaxSize()) {
             val cellW = size.width / gridSize
             val cellH = size.height / gridSize
@@ -480,13 +532,11 @@ private fun WordGridCanvas(
                 return Offset(cell.col * cellW + cellW / 2f, cell.row * cellH + cellH / 2f)
             }
 
-            // Garisan grid halus
             for (i in 1 until gridSize) {
                 drawLine(Color(0x28FFFFFF), Offset(i * cellW, 0f), Offset(i * cellW, size.height), strokeWidth = 1f)
                 drawLine(Color(0x28FFFFFF), Offset(0f, i * cellH), Offset(size.width, i * cellH), strokeWidth = 1f)
             }
 
-            // Highlight perkataan yang sudah dijumpai
             uiState.foundWords.forEach { fw ->
                 val start = fw.cells.firstOrNull() ?: return@forEach
                 val end = fw.cells.lastOrNull() ?: return@forEach
@@ -494,7 +544,6 @@ private fun WordGridCanvas(
                 val p2 = centerOf(end)
 
                 if (fw.foundByPlayer == 0) {
-                    // Solo atau Pemain 1: garisan penuh putih lut sinar
                     drawLine(
                         color = Color(0x55FFFFFF),
                         start = p1,
@@ -503,7 +552,6 @@ private fun WordGridCanvas(
                         cap = StrokeCap.Round
                     )
                 } else {
-                    // Pemain 2 (Mod Dual): gaya pil berbingkai putih (hollow pill) supaya jelas beza dalam hitam putih
                     drawLine(
                         color = Color(0xCCDDDDDD),
                         start = p1,
@@ -521,7 +569,6 @@ private fun WordGridCanvas(
                 }
             }
 
-            // Petunjuk Hint (bulatan bingkai putih terang)
             uiState.hintCell?.let { hc ->
                 drawCircle(
                     color = PureWhite,
@@ -531,7 +578,6 @@ private fun WordGridCanvas(
                 )
             }
 
-            // Sapuan aktif jari sekarang
             if (uiState.currentSelection.isNotEmpty()) {
                 val p1 = centerOf(uiState.currentSelection.first())
                 val p2 = centerOf(uiState.currentSelection.last())
@@ -553,7 +599,6 @@ private fun WordGridCanvas(
             }
         }
 
-        // 2. Lapisan Huruf Tajam
         Column(modifier = Modifier.fillMaxSize()) {
             for (r in 0 until gridSize) {
                 Row(modifier = Modifier.weight(1f)) {
@@ -599,8 +644,8 @@ private fun WordListPanel(uiState: WordSearchUiState) {
             uiState.placedWords.forEach { pw ->
                 val found = foundMap[pw.word]
                 val isFound = found != null
-                val suffix = if (isFound && uiState.mode == WordGameMode.DUAL) {
-                    if (found!!.foundByPlayer == 0) " •1" else " •2"
+                val suffix = if (isFound && uiState.mode != WordGameMode.SOLO) {
+                    if (found!!.foundByPlayer == 0) " •1" else if (uiState.mode == WordGameMode.BOT) " •B" else " •2"
                 } else {
                     ""
                 }
@@ -698,7 +743,7 @@ private fun WordSearchNamesDialog(
                 OutlinedTextField(
                     value = p1,
                     onValueChange = { p1 = it },
-                    label = { Text("Pemain 1 (Mod 2P)") },
+                    label = { Text("Pemain 1 (Mod 2P / Vs Bot)") },
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )

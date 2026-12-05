@@ -12,27 +12,33 @@ object GameTypes {
 }
 
 data class AppSettings(
-    // Nama pemain khas Catur
+    // Catur
     val chessWhiteName: String = "Pemain Putih",
     val chessBlackName: String = "Pemain Hitam",
-    // Nama pemain khas Dam Ular (1-4)
+    val chessVsBot: Boolean = false,
+    val chessBotLevel: String = "MEDIUM",
+    // Dam Ular (1-4)
     val snakesPlayer1Name: String = "Pemain 1",
     val snakesPlayer2Name: String = "Pemain 2",
     val snakesPlayer3Name: String = "Pemain 3",
     val snakesPlayer4Name: String = "Pemain 4",
-    // Nama pemain khas Cari Kata (Solo & 2P)
+    val snakesBotMask: Int = 0, // Bitmask pemain 1..3 adalah Bot (bit 1=P2, bit 2=P3, bit 3=P4)
+    // Cari Kata
     val wordSoloName: String = "Pemain Solo",
     val wordPlayer1Name: String = "Pemain 1",
     val wordPlayer2Name: String = "Pemain 2",
-    // Nama & tetapan khas Dam Merah & Hitam
+    val wordBotLevel: String = "MEDIUM",
+    // Dam Merah & Hitam
     val damRedName: String = "Pemain Merah",
     val damBlackName: String = "Pemain Hitam",
-    val damBoardSize: Int = 8, // 8, 10, atau 12
-    val damFlyingKing: Boolean = true, // true = Haji meluncur jauh, false = 1 petak
+    val damBoardSize: Int = 8,
+    val damFlyingKing: Boolean = true,
     val damTabletopMode: Boolean = true,
     val damShowHints: Boolean = true,
-    // Tetapan umum & tetapan Catur
-    val timeControlMinutes: Int = 10, // 0 = Tiada Jam
+    val damVsBot: Boolean = false,
+    val damBotLevel: String = "MEDIUM",
+    // Tetapan umum & Catur
+    val timeControlMinutes: Int = 10,
     val tabletopMode: Boolean = true,
     val soundEnabled: Boolean = true,
     val vibrationEnabled: Boolean = true,
@@ -66,19 +72,25 @@ class AppPreferences(context: Context) {
         return AppSettings(
             chessWhiteName = prefs.getString("chess_white_name", oldWhite) ?: oldWhite,
             chessBlackName = prefs.getString("chess_black_name", oldBlack) ?: oldBlack,
+            chessVsBot = prefs.getBoolean("chess_vs_bot", false),
+            chessBotLevel = prefs.getString("chess_bot_level", "MEDIUM") ?: "MEDIUM",
             snakesPlayer1Name = prefs.getString("snakes_p1_name", "Pemain 1") ?: "Pemain 1",
             snakesPlayer2Name = prefs.getString("snakes_p2_name", "Pemain 2") ?: "Pemain 2",
             snakesPlayer3Name = prefs.getString("snakes_p3_name", prefs.getString("player3_name", "Pemain 3") ?: "Pemain 3") ?: "Pemain 3",
             snakesPlayer4Name = prefs.getString("snakes_p4_name", prefs.getString("player4_name", "Pemain 4") ?: "Pemain 4") ?: "Pemain 4",
+            snakesBotMask = prefs.getInt("snakes_bot_mask", 0),
             wordSoloName = prefs.getString("ws_solo_name", "Pemain Solo") ?: "Pemain Solo",
             wordPlayer1Name = prefs.getString("ws_p1_name", "Pemain 1") ?: "Pemain 1",
             wordPlayer2Name = prefs.getString("ws_p2_name", "Pemain 2") ?: "Pemain 2",
+            wordBotLevel = prefs.getString("ws_bot_level", "MEDIUM") ?: "MEDIUM",
             damRedName = prefs.getString("dam_red_name", "Pemain Merah") ?: "Pemain Merah",
             damBlackName = prefs.getString("dam_black_name", "Pemain Hitam") ?: "Pemain Hitam",
             damBoardSize = validDamSize,
             damFlyingKing = prefs.getBoolean("dam_flying_king", true),
             damTabletopMode = prefs.getBoolean("dam_tabletop_mode", true),
             damShowHints = prefs.getBoolean("dam_show_hints", true),
+            damVsBot = prefs.getBoolean("dam_vs_bot", false),
+            damBotLevel = prefs.getString("dam_bot_level", "MEDIUM") ?: "MEDIUM",
             timeControlMinutes = prefs.getInt("time_minutes", 10),
             tabletopMode = prefs.getBoolean("tabletop_mode", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
@@ -93,19 +105,25 @@ class AppPreferences(context: Context) {
         prefs.edit()
             .putString("chess_white_name", s.chessWhiteName.trim().ifEmpty { "Pemain Putih" })
             .putString("chess_black_name", s.chessBlackName.trim().ifEmpty { "Pemain Hitam" })
+            .putBoolean("chess_vs_bot", s.chessVsBot)
+            .putString("chess_bot_level", s.chessBotLevel)
             .putString("snakes_p1_name", s.snakesPlayer1Name.trim().ifEmpty { "Pemain 1" })
             .putString("snakes_p2_name", s.snakesPlayer2Name.trim().ifEmpty { "Pemain 2" })
             .putString("snakes_p3_name", s.snakesPlayer3Name.trim().ifEmpty { "Pemain 3" })
             .putString("snakes_p4_name", s.snakesPlayer4Name.trim().ifEmpty { "Pemain 4" })
+            .putInt("snakes_bot_mask", s.snakesBotMask)
             .putString("ws_solo_name", s.wordSoloName.trim().ifEmpty { "Pemain Solo" })
             .putString("ws_p1_name", s.wordPlayer1Name.trim().ifEmpty { "Pemain 1" })
             .putString("ws_p2_name", s.wordPlayer2Name.trim().ifEmpty { "Pemain 2" })
+            .putString("ws_bot_level", s.wordBotLevel)
             .putString("dam_red_name", s.damRedName.trim().ifEmpty { "Pemain Merah" })
             .putString("dam_black_name", s.damBlackName.trim().ifEmpty { "Pemain Hitam" })
             .putInt("dam_board_size", validDamSize)
             .putBoolean("dam_flying_king", s.damFlyingKing)
             .putBoolean("dam_tabletop_mode", s.damTabletopMode)
             .putBoolean("dam_show_hints", s.damShowHints)
+            .putBoolean("dam_vs_bot", s.damVsBot)
+            .putString("dam_bot_level", s.damBotLevel)
             .putInt("time_minutes", s.timeControlMinutes)
             .putBoolean("tabletop_mode", s.tabletopMode)
             .putBoolean("sound_enabled", s.soundEnabled)
@@ -125,14 +143,15 @@ class AppPreferences(context: Context) {
         )
     }
 
-    fun saveSnakesNames(p1: String, p2: String, p3: String, p4: String) {
+    fun saveSnakesNamesAndBots(p1: String, p2: String, p3: String, p4: String, botMask: Int) {
         val current = loadSettings()
         saveSettings(
             current.copy(
                 snakesPlayer1Name = p1.trim().ifEmpty { "Pemain 1" },
                 snakesPlayer2Name = p2.trim().ifEmpty { "Pemain 2" },
                 snakesPlayer3Name = p3.trim().ifEmpty { "Pemain 3" },
-                snakesPlayer4Name = p4.trim().ifEmpty { "Pemain 4" }
+                snakesPlayer4Name = p4.trim().ifEmpty { "Pemain 4" },
+                snakesBotMask = botMask
             )
         )
     }
@@ -148,6 +167,11 @@ class AppPreferences(context: Context) {
         )
     }
 
+    fun saveWordBotLevel(level: String) {
+        val current = loadSettings()
+        saveSettings(current.copy(wordBotLevel = level))
+    }
+
     fun saveDamNames(red: String, black: String) {
         val current = loadSettings()
         saveSettings(
@@ -158,14 +182,23 @@ class AppPreferences(context: Context) {
         )
     }
 
-    fun saveDamOptions(boardSize: Int, flyingKing: Boolean, tabletopMode: Boolean, showHints: Boolean) {
+    fun saveDamOptions(
+        boardSize: Int,
+        flyingKing: Boolean,
+        tabletopMode: Boolean,
+        showHints: Boolean,
+        vsBot: Boolean,
+        botLevel: String
+    ) {
         val current = loadSettings()
         saveSettings(
             current.copy(
                 damBoardSize = boardSize,
                 damFlyingKing = flyingKing,
                 damTabletopMode = tabletopMode,
-                damShowHints = showHints
+                damShowHints = showHints,
+                damVsBot = vsBot,
+                damBotLevel = botLevel
             )
         )
     }
@@ -179,11 +212,7 @@ class AppPreferences(context: Context) {
                 val o = arr.getJSONObject(i)
                 val whiteName = o.optString("whiteName", "Putih")
                 val storedType = o.optString("gameType", "")
-                val resolvedType = if (storedType.isNotBlank()) {
-                    storedType
-                } else {
-                    inferGameType(whiteName)
-                }
+                val resolvedType = if (storedType.isNotBlank()) storedType else inferGameType(whiteName)
                 list.add(
                     MatchRecord(
                         id = o.optLong("id", i.toLong()),
