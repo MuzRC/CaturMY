@@ -1,10 +1,10 @@
 {
-  "versionCode": 18,
-  "versionName": "1.0.18",
-  "latestVersion": "1.0.18",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.18/CaturMY-v1.0.18-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.18/CaturMY-v1.0.18-signed.apk",
-  "size": 1305272,
-  "releaseNotes": "- feat: Laga Lidi v3 - joystick 4 arah lut sinar, 3 butang kuasa bulat & fokus 1P vs Bot",
+  "versionCode": 20,
+  "versionName": "1.0.20",
+  "latestVersion": "1.0.20",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.20/CaturMY-v1.0.20-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.20/CaturMY-v1.0.20-signed.apk",
+  "size": 1354424,
+  "releaseNotes": "- feat: tambah game Super Mario HD (menu utama, select level, save game, 3 world & audio 8-bit)",
   "updatedAt": "2026-12-05"
 }
