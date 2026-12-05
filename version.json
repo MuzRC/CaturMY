@@ -1,10 +1,10 @@
 {
-  "versionCode": 16,
-  "versionName": "1.0.16",
-  "latestVersion": "1.0.16",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.16/CaturMY-v1.0.16-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.16/CaturMY-v1.0.16-signed.apk",
+  "versionCode": 18,
+  "versionName": "1.0.18",
+  "latestVersion": "1.0.18",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.18/CaturMY-v1.0.18-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.18/CaturMY-v1.0.18-signed.apk",
   "size": 1305272,
-  "releaseNotes": "- feat: naik taraf Laga Lidi v2 - grafik pahlawan bersendi, animasi licin, bot taktikal & kawalan kemas",
+  "releaseNotes": "- feat: Laga Lidi v3 - joystick 4 arah lut sinar, 3 butang kuasa bulat & fokus 1P vs Bot",
   "updatedAt": "2026-12-05"
 }
