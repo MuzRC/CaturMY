@@ -31,27 +31,213 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
 
     init {
         val s = prefs.loadSettings()
+        val loadedProfiles = prefs.loadWordSearchProfiles(s.wordSoloName)
+        val savedActiveId = prefs.loadActiveWordSearchProfileId()
+        val resolvedActive = loadedProfiles.firstOrNull { it.id == savedActiveId } ?: loadedProfiles.first()
+        if (s.wordSoloName != resolvedActive.name || s.wordPlayer1Name != resolvedActive.name) {
+            prefs.saveWordSearchNames(resolvedActive.name, resolvedActive.name, s.wordPlayer2Name)
+        }
+        val latestSettings = prefs.loadSettings()
+        val initialPuzzle = WordSearchEngine.generatePuzzle(
+            WordLanguage.BM,
+            WordCategory.MIX,
+            WordDifficulty.MEDIUM
+        )
+        _uiState.value = WordSearchUiState(
+            screenPhase = WordSearchScreenPhase.SELECT_PROFILE,
+            profiles = loadedProfiles,
+            activeProfileId = resolvedActive.id,
+            botDifficulty = BotDifficulty.fromCode(latestSettings.wordBotLevel),
+            grid = initialPuzzle.grid,
+            placedWords = initialPuzzle.placedWords,
+            soloPlayerName = resolvedActive.name,
+            player1Name = resolvedActive.name,
+            player2Name = latestSettings.wordPlayer2Name
+        )
+    }
+
+    fun openProfileSelector() {
+        stopTimer()
+        stopBotRace()
+        _uiState.update { it.copy(screenPhase = WordSearchScreenPhase.SELECT_PROFILE) }
+    }
+
+    fun openProfileLobby() {
+        stopTimer()
+        stopBotRace()
         _uiState.update {
             it.copy(
-                soloPlayerName = s.wordSoloName,
-                player1Name = s.wordPlayer1Name,
+                screenPhase = WordSearchScreenPhase.PROFILE_LOBBY,
+                newlyUnlockedCount = 0
+            )
+        }
+    }
+
+    fun selectProfile(profileId: String) {
+        val target = _uiState.value.profiles.firstOrNull { it.id == profileId } ?: return
+        prefs.saveActiveWordSearchProfileId(target.id)
+        val s = prefs.loadSettings()
+        prefs.saveWordSearchNames(target.name, target.name, s.wordPlayer2Name)
+        _uiState.update {
+            it.copy(
+                activeProfileId = target.id,
+                soloPlayerName = target.name,
+                player1Name = target.name,
                 player2Name = s.wordPlayer2Name,
-                botDifficulty = BotDifficulty.fromCode(s.wordBotLevel)
+                screenPhase = WordSearchScreenPhase.PROFILE_LOBBY,
+                newlyUnlockedCount = 0
+            )
+        }
+    }
+
+    fun createProfile(name: String, avatarId: Int, openLobbyImmediately: Boolean = true) {
+        val cleanName = name.trim().ifEmpty { "Pemain ${_uiState.value.profiles.size + 1}" }
+        val newProfile = WordSearchProfileData(
+            id = "wordsearch_${System.currentTimeMillis()}",
+            name = cleanName,
+            avatarId = avatarId
+        )
+        val updatedList = _uiState.value.profiles + newProfile
+        prefs.saveWordSearchProfiles(updatedList)
+        prefs.saveActiveWordSearchProfileId(newProfile.id)
+        val s = prefs.loadSettings()
+        prefs.saveWordSearchNames(newProfile.name, newProfile.name, s.wordPlayer2Name)
+        _uiState.update {
+            it.copy(
+                profiles = updatedList,
+                activeProfileId = newProfile.id,
+                soloPlayerName = newProfile.name,
+                player1Name = newProfile.name,
+                player2Name = s.wordPlayer2Name,
+                screenPhase = if (openLobbyImmediately) WordSearchScreenPhase.PROFILE_LOBBY else it.screenPhase,
+                newlyUnlockedCount = 0
+            )
+        }
+    }
+
+    fun updateProfile(profileId: String, name: String, avatarId: Int) {
+        val cleanName = name.trim().ifEmpty { "Pemain Kata" }
+        val updatedList = _uiState.value.profiles.map { p ->
+            if (p.id == profileId) p.copy(name = cleanName, avatarId = avatarId) else p
+        }
+        prefs.saveWordSearchProfiles(updatedList)
+        val isActive = _uiState.value.activeProfileId == profileId
+        if (isActive) {
+            val s = prefs.loadSettings()
+            prefs.saveWordSearchNames(cleanName, cleanName, s.wordPlayer2Name)
+        }
+        _uiState.update { state ->
+            state.copy(
+                profiles = updatedList,
+                soloPlayerName = if (isActive) cleanName else state.soloPlayerName,
+                player1Name = if (isActive) cleanName else state.player1Name
+            )
+        }
+    }
+
+    fun deleteProfile(profileId: String) {
+        val currentList = _uiState.value.profiles
+        if (currentList.size <= 1) return
+        val remaining = currentList.filterNot { it.id == profileId }
+        prefs.saveWordSearchProfiles(remaining)
+        val nextActive = if (_uiState.value.activeProfileId == profileId) {
+            remaining.first()
+        } else {
+            remaining.firstOrNull { it.id == _uiState.value.activeProfileId } ?: remaining.first()
+        }
+        prefs.saveActiveWordSearchProfileId(nextActive.id)
+        val s = prefs.loadSettings()
+        prefs.saveWordSearchNames(nextActive.name, nextActive.name, s.wordPlayer2Name)
+        _uiState.update {
+            it.copy(
+                profiles = remaining,
+                activeProfileId = nextActive.id,
+                soloPlayerName = nextActive.name,
+                player1Name = nextActive.name,
+                player2Name = s.wordPlayer2Name
+            )
+        }
+    }
+
+    fun claimAchievement(achievementId: String) {
+        val active = _uiState.value.activeProfile
+        val rec = active.achievements[achievementId] ?: return
+        if (!rec.unlocked || rec.claimed) return
+
+        val updatedAch = active.achievements.toMutableMap()
+        updatedAch[achievementId] = WordSearchAchievementRecord(
+            unlocked = true,
+            claimed = true,
+            claimedAt = System.currentTimeMillis()
+        )
+        val updatedProfile = active.copy(achievements = updatedAch)
+        val updatedList = _uiState.value.profiles.map { if (it.id == active.id) updatedProfile else it }
+        prefs.saveWordSearchProfiles(updatedList)
+        val s = prefs.loadSettings()
+        soundEngine.playWordFound(s.soundEnabled, s.vibrationEnabled)
+        _uiState.update { it.copy(profiles = updatedList) }
+    }
+
+    fun startFreshMatchFromLobby() {
+        val active = _uiState.value.activeProfile
+        val s = prefs.loadSettings()
+        prefs.saveWordSearchNames(active.name, active.name, s.wordPlayer2Name)
+        _uiState.update {
+            it.copy(
+                soloPlayerName = active.name,
+                player1Name = active.name,
+                player2Name = s.wordPlayer2Name,
+                screenPhase = WordSearchScreenPhase.PLAYING,
+                newlyUnlockedCount = 0
             )
         }
         startNewGame()
     }
 
+    fun resumeMatchFromLobby() {
+        val state = _uiState.value
+        if (!state.hasOngoingGame) {
+            startFreshMatchFromLobby()
+            return
+        }
+        val active = state.activeProfile
+        val s = prefs.loadSettings()
+        prefs.saveWordSearchNames(active.name, active.name, s.wordPlayer2Name)
+        _uiState.update {
+            it.copy(
+                soloPlayerName = active.name,
+                player1Name = active.name,
+                player2Name = s.wordPlayer2Name,
+                screenPhase = WordSearchScreenPhase.PLAYING,
+                newlyUnlockedCount = 0
+            )
+        }
+        startTimer()
+        if (state.mode == WordGameMode.BOT && !state.isCompleted) {
+            startBotRaceLoop()
+        }
+    }
+
     fun setLanguage(lang: WordLanguage) {
         if (_uiState.value.language == lang) return
+        val isPlaying = _uiState.value.screenPhase == WordSearchScreenPhase.PLAYING
         _uiState.update { it.copy(language = lang) }
-        startNewGame()
+        if (isPlaying) {
+            startNewGame()
+        } else {
+            resetInactiveBoard()
+        }
     }
 
     fun setMode(mode: WordGameMode) {
         if (_uiState.value.mode == mode) return
+        val isPlaying = _uiState.value.screenPhase == WordSearchScreenPhase.PLAYING
         _uiState.update { it.copy(mode = mode) }
-        startNewGame()
+        if (isPlaying) {
+            startNewGame()
+        } else {
+            resetInactiveBoard()
+        }
     }
 
     fun cycleBotDifficulty() {
@@ -62,38 +248,81 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
         }
         prefs.saveWordBotLevel(next.code)
         _uiState.update { it.copy(botDifficulty = next) }
-        if (_uiState.value.mode == WordGameMode.BOT && !_uiState.value.isCompleted) {
+        val cur = _uiState.value
+        if (cur.screenPhase == WordSearchScreenPhase.PLAYING && cur.mode == WordGameMode.BOT && !cur.isCompleted) {
             startBotRaceLoop()
         }
     }
 
     fun setDifficulty(difficulty: WordDifficulty) {
         if (_uiState.value.difficulty == difficulty) return
+        val isPlaying = _uiState.value.screenPhase == WordSearchScreenPhase.PLAYING
         _uiState.update { it.copy(difficulty = difficulty) }
-        startNewGame()
+        if (isPlaying) {
+            startNewGame()
+        } else {
+            resetInactiveBoard()
+        }
     }
 
     fun setCategory(category: WordCategory) {
         if (_uiState.value.category == category) return
+        val isPlaying = _uiState.value.screenPhase == WordSearchScreenPhase.PLAYING
         _uiState.update { it.copy(category = category) }
-        startNewGame()
+        if (isPlaying) {
+            startNewGame()
+        } else {
+            resetInactiveBoard()
+        }
     }
 
     fun savePlayerNames(solo: String, p1: String, p2: String) {
-        prefs.saveWordSearchNames(solo, p1, p2)
+        val state = _uiState.value
+        val activeName = when (state.mode) {
+            WordGameMode.SOLO -> solo.trim().ifEmpty { state.activeProfile.name }
+            WordGameMode.DUAL, WordGameMode.BOT -> p1.trim().ifEmpty { state.activeProfile.name }
+        }
+        prefs.saveWordSearchNames(activeName, activeName, p2)
+        val activeId = state.activeProfileId
+        val updatedProfiles = state.profiles.map { p ->
+            if (p.id == activeId) p.copy(name = activeName) else p
+        }
+        prefs.saveWordSearchProfiles(updatedProfiles)
         val s = prefs.loadSettings()
-        _uiState.update { state ->
-            val updatedStatus = if (!state.isCompleted && state.mode == WordGameMode.DUAL) {
-                val activeName = if (state.activePlayerIndex == 0) s.wordPlayer1Name else s.wordPlayer2Name
-                if (state.language == WordLanguage.BM) "Giliran: $activeName" else "Turn: $activeName"
+        _uiState.update { cur ->
+            val updatedStatus = if (!cur.isCompleted && cur.mode == WordGameMode.DUAL) {
+                val turnName = if (cur.activePlayerIndex == 0) s.wordPlayer1Name else s.wordPlayer2Name
+                if (cur.language == WordLanguage.BM) "Giliran: $turnName" else "Turn: $turnName"
             } else {
-                state.statusText
+                cur.statusText
             }
-            state.copy(
+            cur.copy(
+                profiles = updatedProfiles,
                 soloPlayerName = s.wordSoloName,
                 player1Name = s.wordPlayer1Name,
                 player2Name = s.wordPlayer2Name,
                 statusText = updatedStatus
+            )
+        }
+    }
+
+    private fun resetInactiveBoard() {
+        stopTimer()
+        stopBotRace()
+        _uiState.update {
+            it.copy(
+                grid = emptyList(),
+                placedWords = emptyList(),
+                foundWords = emptyList(),
+                currentSelection = emptyList(),
+                hintCell = null,
+                activePlayerIndex = 0,
+                player1Score = 0,
+                player2Score = 0,
+                elapsedSeconds = 0,
+                hintsUsed = 0,
+                isCompleted = false,
+                newlyUnlockedCount = 0
             )
         }
     }
@@ -103,6 +332,7 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
         stopBotRace()
         val cur = _uiState.value
         val s = prefs.loadSettings()
+        val activeName = cur.activeProfile.name
         val puzzle = WordSearchEngine.generatePuzzle(cur.language, cur.category, cur.difficulty)
 
         val initialStatus = when (cur.mode) {
@@ -112,9 +342,9 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
                 "Drag across letters to find words."
             }
             WordGameMode.DUAL -> if (cur.language == WordLanguage.BM) {
-                "Giliran: ${s.wordPlayer1Name}"
+                "Giliran: $activeName"
             } else {
-                "Turn: ${s.wordPlayer1Name}"
+                "Turn: $activeName"
             }
             WordGameMode.BOT -> if (cur.language == WordLanguage.BM) {
                 "Lumba cari kata lawan Bot (${cur.botDifficulty.labelBm})!"
@@ -129,8 +359,8 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
             foundWords = emptyList(),
             currentSelection = emptyList(),
             hintCell = null,
-            soloPlayerName = s.wordSoloName,
-            player1Name = s.wordPlayer1Name,
+            soloPlayerName = activeName,
+            player1Name = activeName,
             player2Name = s.wordPlayer2Name,
             activePlayerIndex = 0,
             player1Score = 0,
@@ -138,7 +368,8 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
             elapsedSeconds = 0,
             hintsUsed = 0,
             isCompleted = false,
-            statusText = initialStatus
+            statusText = initialStatus,
+            newlyUnlockedCount = 0
         )
         startTimer()
         if (cur.mode == WordGameMode.BOT) {
@@ -264,15 +495,23 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
             soundEngine.playGameOver(s.soundEnabled, s.vibrationEnabled)
             val completeMsg = buildCompletionStatus(state, newP1Score, newP2Score)
             saveHistoryRecord(state, newP1Score, newP2Score, newFound.size)
+            val (updatedProfiles, newlyUnlocked) = recordProfileMatchResult(
+                state = state,
+                p1Score = newP1Score,
+                p2Score = newP2Score,
+                totalWordCount = newFound.size
+            )
             _uiState.update {
                 it.copy(
+                    profiles = updatedProfiles,
                     foundWords = newFound,
                     currentSelection = emptyList(),
                     hintCell = null,
                     player1Score = newP1Score,
                     player2Score = newP2Score,
                     isCompleted = true,
-                    statusText = completeMsg
+                    statusText = completeMsg,
+                    newlyUnlockedCount = newlyUnlocked
                 )
             }
         } else {
@@ -306,6 +545,72 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
                 )
             }
         }
+    }
+
+    private fun recordProfileMatchResult(
+        state: WordSearchUiState,
+        p1Score: Int,
+        p2Score: Int,
+        totalWordCount: Int
+    ): Pair<List<WordSearchProfileData>, Int> {
+        val active = state.activeProfile
+        val unlockedBefore = active.unlockedAchievementCount
+
+        val playerWon = when (state.mode) {
+            WordGameMode.SOLO -> true
+            WordGameMode.DUAL, WordGameMode.BOT -> p1Score > p2Score
+        }
+        val playerLost = state.mode != WordGameMode.SOLO && p2Score > p1Score
+        val isDraw = state.mode != WordGameMode.SOLO && p1Score == p2Score
+
+        val newStreak = when {
+            playerWon -> active.currentWinStreak + 1
+            playerLost -> 0
+            else -> active.currentWinStreak
+        }
+        val bestStreak = maxOf(active.bestWinStreak, newStreak)
+        val wordsFoundByPlayer = if (state.mode == WordGameMode.SOLO) totalWordCount else p1Score
+
+        val updatedBestTime = if (playerWon && state.elapsedSeconds > 0) {
+            if (active.bestTimeSeconds <= 0) state.elapsedSeconds
+            else minOf(active.bestTimeSeconds, state.elapsedSeconds)
+        } else {
+            active.bestTimeSeconds
+        }
+
+        val updatedCategories = if (playerWon) {
+            active.categoriesClearedCodes + state.category.name
+        } else {
+            active.categoriesClearedCodes
+        }
+
+        val updatedStats = active.copy(
+            wins = active.wins + if (playerWon) 1 else 0,
+            losses = active.losses + if (playerLost) 1 else 0,
+            draws = active.draws + if (isDraw) 1 else 0,
+            soloClears = active.soloClears + if (state.mode == WordGameMode.SOLO) 1 else 0,
+            noHintClears = active.noHintClears + if (playerWon && state.hintsUsed == 0) 1 else 0,
+            fastClears = active.fastClears + if (playerWon && state.elapsedSeconds in 1..60) 1 else 0,
+            currentWinStreak = newStreak,
+            bestWinStreak = bestStreak,
+            easyClears = active.easyClears + if (playerWon && state.difficulty == WordDifficulty.EASY) 1 else 0,
+            mediumClears = active.mediumClears + if (playerWon && state.difficulty == WordDifficulty.MEDIUM) 1 else 0,
+            hardClears = active.hardClears + if (playerWon && state.difficulty == WordDifficulty.HARD) 1 else 0,
+            botEasyWins = active.botEasyWins + if (playerWon && state.mode == WordGameMode.BOT && state.botDifficulty == BotDifficulty.EASY) 1 else 0,
+            botMediumWins = active.botMediumWins + if (playerWon && state.mode == WordGameMode.BOT && state.botDifficulty == BotDifficulty.MEDIUM) 1 else 0,
+            botHardWins = active.botHardWins + if (playerWon && state.mode == WordGameMode.BOT && state.botDifficulty == BotDifficulty.HARD) 1 else 0,
+            bmClears = active.bmClears + if (playerWon && state.language == WordLanguage.BM) 1 else 0,
+            enClears = active.enClears + if (playerWon && state.language == WordLanguage.EN) 1 else 0,
+            totalWordsFound = active.totalWordsFound + wordsFoundByPlayer,
+            bestTimeSeconds = updatedBestTime,
+            categoriesClearedCodes = updatedCategories
+        )
+
+        val evaluatedProfile = WordSearchProgression.evaluateAchievements(updatedStats)
+        val newlyUnlocked = (evaluatedProfile.unlockedAchievementCount - unlockedBefore).coerceAtLeast(0)
+        val updatedProfiles = state.profiles.map { if (it.id == active.id) evaluatedProfile else it }
+        prefs.saveWordSearchProfiles(updatedProfiles)
+        return updatedProfiles to newlyUnlocked
     }
 
     fun onDragCancel() {
@@ -405,11 +710,12 @@ class WordSearchViewModel(application: Application) : AndroidViewModel(applicati
     }
 
     private fun startTimer() {
+        stopTimer()
         timerJob = viewModelScope.launch {
             while (true) {
                 delay(1000L)
                 val cur = _uiState.value
-                if (cur.isCompleted) break
+                if (cur.isCompleted || cur.screenPhase != WordSearchScreenPhase.PLAYING) break
                 _uiState.update { it.copy(elapsedSeconds = it.elapsedSeconds + 1) }
             }
         }

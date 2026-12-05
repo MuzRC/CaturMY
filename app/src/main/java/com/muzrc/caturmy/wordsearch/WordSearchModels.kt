@@ -47,6 +47,9 @@ data class FoundWord(
 )
 
 data class WordSearchUiState(
+    val screenPhase: WordSearchScreenPhase = WordSearchScreenPhase.SELECT_PROFILE,
+    val profiles: List<WordSearchProfileData> = emptyList(),
+    val activeProfileId: String = "wordsearch_default_1",
     val language: WordLanguage = WordLanguage.BM,
     val mode: WordGameMode = WordGameMode.SOLO,
     val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
@@ -66,5 +69,14 @@ data class WordSearchUiState(
     val elapsedSeconds: Int = 0,
     val hintsUsed: Int = 0,
     val isCompleted: Boolean = false,
-    val statusText: String = "Sapu jari pada huruf untuk cari kata."
-)
+    val statusText: String = "Sapu jari pada huruf untuk cari kata.",
+    val newlyUnlockedCount: Int = 0
+) {
+    val activeProfile: WordSearchProfileData
+        get() = profiles.firstOrNull { it.id == activeProfileId }
+            ?: profiles.firstOrNull()
+            ?: WordSearchProfileData(id = "wordsearch_default_1", name = soloPlayerName)
+
+    val hasOngoingGame: Boolean
+        get() = grid.isNotEmpty() && !isCompleted && (foundWords.isNotEmpty() || elapsedSeconds > 0)
+}

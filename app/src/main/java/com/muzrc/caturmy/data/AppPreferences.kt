@@ -16,6 +16,9 @@ import com.muzrc.caturmy.math.MathProfileData
 import com.muzrc.caturmy.snakes.SnakesAchievementRecord
 import com.muzrc.caturmy.snakes.SnakesProfileData
 import com.muzrc.caturmy.snakes.SnakesProgression
+import com.muzrc.caturmy.wordsearch.WordSearchAchievementRecord
+import com.muzrc.caturmy.wordsearch.WordSearchProfileData
+import com.muzrc.caturmy.wordsearch.WordSearchProgression
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -784,6 +787,130 @@ class AppPreferences(context: Context) {
         }
         o.put("achievements", achObj)
         prefs.edit().putString("math_profile_json", o.toString()).apply()
+    }
+
+    fun loadWordSearchProfiles(defaultName: String = "Pemain Solo"): List<WordSearchProfileData> {
+        val fallbackName = defaultName.trim().ifEmpty { "Pemain Solo" }
+        val raw = prefs.getString("wordsearch_profiles_json", null)
+        if (raw.isNullOrBlank()) {
+            return listOf(WordSearchProfileData(id = "wordsearch_default_1", name = fallbackName, avatarId = 0))
+        }
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<WordSearchProfileData>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val achMap = mutableMapOf<String, WordSearchAchievementRecord>()
+                val achObj = o.optJSONObject("achievements")
+                if (achObj != null) {
+                    val keys = achObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = achObj.optJSONObject(k)
+                        if (item != null) {
+                            achMap[k] = WordSearchAchievementRecord(
+                                unlocked = item.optBoolean("unlocked", false),
+                                claimed = item.optBoolean("claimed", false),
+                                claimedAt = item.optLong("claimedAt", 0L)
+                            )
+                        }
+                    }
+                }
+                val catSet = mutableSetOf<String>()
+                val catArr = o.optJSONArray("categoriesClearedCodes")
+                if (catArr != null) {
+                    for (c in 0 until catArr.length()) {
+                        val code = catArr.optString(c, "").trim()
+                        if (code.isNotEmpty()) catSet.add(code)
+                    }
+                }
+                val profile = WordSearchProfileData(
+                    id = o.optString("id", "wordsearch_p_$i").ifBlank { "wordsearch_p_$i" },
+                    name = o.optString("name", fallbackName).ifBlank { fallbackName },
+                    avatarId = o.optInt("avatarId", 0),
+                    wins = o.optInt("wins", 0).coerceAtLeast(0),
+                    losses = o.optInt("losses", 0).coerceAtLeast(0),
+                    draws = o.optInt("draws", 0).coerceAtLeast(0),
+                    soloClears = o.optInt("soloClears", 0).coerceAtLeast(0),
+                    noHintClears = o.optInt("noHintClears", 0).coerceAtLeast(0),
+                    fastClears = o.optInt("fastClears", 0).coerceAtLeast(0),
+                    currentWinStreak = o.optInt("currentWinStreak", 0).coerceAtLeast(0),
+                    bestWinStreak = o.optInt("bestWinStreak", 0).coerceAtLeast(0),
+                    easyClears = o.optInt("easyClears", 0).coerceAtLeast(0),
+                    mediumClears = o.optInt("mediumClears", 0).coerceAtLeast(0),
+                    hardClears = o.optInt("hardClears", 0).coerceAtLeast(0),
+                    botEasyWins = o.optInt("botEasyWins", 0).coerceAtLeast(0),
+                    botMediumWins = o.optInt("botMediumWins", 0).coerceAtLeast(0),
+                    botHardWins = o.optInt("botHardWins", 0).coerceAtLeast(0),
+                    bmClears = o.optInt("bmClears", 0).coerceAtLeast(0),
+                    enClears = o.optInt("enClears", 0).coerceAtLeast(0),
+                    totalWordsFound = o.optInt("totalWordsFound", 0).coerceAtLeast(0),
+                    bestTimeSeconds = o.optInt("bestTimeSeconds", 0).coerceAtLeast(0),
+                    categoriesClearedCodes = catSet,
+                    achievements = achMap
+                )
+                list.add(WordSearchProgression.evaluateAchievements(profile))
+            }
+            if (list.isEmpty()) {
+                listOf(WordSearchProfileData(id = "wordsearch_default_1", name = fallbackName, avatarId = 0))
+            } else {
+                list
+            }
+        } catch (_: Exception) {
+            listOf(WordSearchProfileData(id = "wordsearch_default_1", name = fallbackName, avatarId = 0))
+        }
+    }
+
+    fun saveWordSearchProfiles(profiles: List<WordSearchProfileData>) {
+        val arr = JSONArray()
+        for (p in profiles) {
+            val o = JSONObject()
+            o.put("id", p.id)
+            o.put("name", p.name)
+            o.put("avatarId", p.avatarId)
+            o.put("wins", p.wins)
+            o.put("losses", p.losses)
+            o.put("draws", p.draws)
+            o.put("soloClears", p.soloClears)
+            o.put("noHintClears", p.noHintClears)
+            o.put("fastClears", p.fastClears)
+            o.put("currentWinStreak", p.currentWinStreak)
+            o.put("bestWinStreak", p.bestWinStreak)
+            o.put("easyClears", p.easyClears)
+            o.put("mediumClears", p.mediumClears)
+            o.put("hardClears", p.hardClears)
+            o.put("botEasyWins", p.botEasyWins)
+            o.put("botMediumWins", p.botMediumWins)
+            o.put("botHardWins", p.botHardWins)
+            o.put("bmClears", p.bmClears)
+            o.put("enClears", p.enClears)
+            o.put("totalWordsFound", p.totalWordsFound)
+            o.put("bestTimeSeconds", p.bestTimeSeconds)
+            val catArr = JSONArray()
+            for (c in p.categoriesClearedCodes) {
+                catArr.put(c)
+            }
+            o.put("categoriesClearedCodes", catArr)
+            val achObj = JSONObject()
+            for ((k, rec) in p.achievements) {
+                val item = JSONObject()
+                item.put("unlocked", rec.unlocked)
+                item.put("claimed", rec.claimed)
+                item.put("claimedAt", rec.claimedAt)
+                achObj.put(k, item)
+            }
+            o.put("achievements", achObj)
+            arr.put(o)
+        }
+        prefs.edit().putString("wordsearch_profiles_json", arr.toString()).apply()
+    }
+
+    fun loadActiveWordSearchProfileId(): String {
+        return prefs.getString("wordsearch_active_profile_id", "wordsearch_default_1") ?: "wordsearch_default_1"
+    }
+
+    fun saveActiveWordSearchProfileId(id: String) {
+        prefs.edit().putString("wordsearch_active_profile_id", id).apply()
     }
 
     fun loadHistory(): List<MatchRecord> {

@@ -1,0 +1,1128 @@
+===== 1. CHESS PROFILE MODELS (PENUH) =====
+     1	package com.muzrc.caturmy.chess
+     2	
+     3	enum class ChessScreenPhase {
+     4	    SELECT_PROFILE,
+     5	    PROFILE_LOBBY,
+     6	    PLAYING
+     7	}
+     8	
+     9	enum class ChessAvatar(
+    10	    val id: Int,
+    11	    val label: String,
+    12	    val subtitle: String,
+    13	    val pieceType: PieceType,
+    14	    val pieceColor: PieceColor,
+    15	    val accentHex: Long
+    16	) {
+    17	    KING_OBSIDIAN(0, "Raja Obsidian", "Pemimpin Papan", PieceType.KING, PieceColor.WHITE, 0xFFF5F7FA),
+    18	    QUEEN_ROYAL(1, "Ratu Mahkota", "Kuasa Penuh", PieceType.QUEEN, PieceColor.WHITE, 0xFFFFD54F),
+    19	    KNIGHT_SILVER(2, "Kesatria Perak", "Serangan Pantas", PieceType.KNIGHT, PieceColor.BLACK, 0xFFB0BEC5),
+    20	    ROOK_FORTRESS(3, "Benteng Besi", "Pertahanan Kebal", PieceType.ROOK, PieceColor.WHITE, 0xFF90CAF9),
+    21	    BISHOP_TACTIC(4, "Gajah Strategi", "Taktik Tajam", PieceType.BISHOP, PieceColor.BLACK, 0xFFCE93D8),
+    22	    PAWN_RISING(5, "Bidak Juara", "Semangat Juang", PieceType.PAWN, PieceColor.WHITE, 0xFFA5D6A7);
+    23	
+    24	    companion object {
+    25	        fun fromId(id: Int): ChessAvatar = entries.firstOrNull { it.id == id } ?: KING_OBSIDIAN
+    26	    }
+    27	}
+    28	
+    29	enum class ChessRank(
+    30	    val title: String,
+    31	    val minPoints: Int,
+    32	    val accentHex: Long
+    33	) {
+    34	    PEMULA("Pemula", 0, 0xFFB0BEC5),
+    35	    PERANTIS("Perantis", 4, 0xFF90CAF9),
+    36	    TAKTIKAL("Taktikal", 10, 0xFF80CBC4),
+    37	    JAGUH("Jaguh Kelab", 20, 0xFFFFD54F),
+    38	    MASTER("Master Catur", 36, 0xFFFFAB40),
+    39	    GRANDMASTER("Grandmaster", 60, 0xFFE1F5FE)
+    40	}
+    41	
+    42	data class ChessMedalDef(
+    43	    val id: String,
+    44	    val title: String,
+    45	    val tierLabel: String,
+    46	    val requirementText: String,
+    47	    val primaryHex: Long,
+    48	    val secondaryHex: Long,
+    49	    val pieceIcon: PieceType,
+    50	    val isUnlocked: (ChessProfileData) -> Boolean
+    51	)
+    52	
+    53	data class ChessAchievementDef(
+    54	    val id: String,
+    55	    val title: String,
+    56	    val description: String,
+    57	    val target: Int,
+    58	    val rewardPoints: Int,
+    59	    val progress: (ChessProfileData) -> Int
+    60	)
+    61	
+    62	data class ChessAchievementRecord(
+    63	    val unlocked: Boolean = false,
+    64	    val claimed: Boolean = false,
+    65	    val claimedAt: Long = 0L
+    66	)
+    67	
+    68	data class ChessProfileData(
+    69	    val id: String,
+    70	    val name: String,
+    71	    val avatarId: Int = 0,
+    72	    val wins: Int = 0,
+    73	    val losses: Int = 0,
+    74	    val draws: Int = 0,
+    75	    val checkmateWins: Int = 0,
+    76	    val fastCheckmateWins: Int = 0,
+    77	    val currentWinStreak: Int = 0,
+    78	    val bestWinStreak: Int = 0,
+    79	    val botEasyWins: Int = 0,
+    80	    val botMediumWins: Int = 0,
+    81	    val botHardWins: Int = 0,
+    82	    val castlesPerformed: Int = 0,
+    83	    val promotionsPerformed: Int = 0,
+    84	    val totalCaptures: Int = 0,
+    85	    val queenPreservedWins: Int = 0,
+    86	    val achievements: Map<String, ChessAchievementRecord> = emptyMap()
+    87	) {
+    88	    val totalMatches: Int get() = wins + losses + draws
+    89	
+    90	    val winRatePercent: Int
+    91	        get() = if (totalMatches <= 0) 0 else ((wins * 100f) / totalMatches).toInt().coerceIn(0, 100)
+    92	
+    93	    val claimedAchievementCount: Int
+    94	        get() = ChessProgression.achievements.count { achievements[it.id]?.claimed == true }
+    95	
+    96	    val unlockedAchievementCount: Int
+    97	        get() = ChessProgression.achievements.count { achievements[it.id]?.unlocked == true }
+    98	
+    99	    val unclaimedAchievementCount: Int
+   100	        get() = ChessProgression.achievements.count {
+   101	            val rec = achievements[it.id]
+   102	            rec != null && rec.unlocked && !rec.claimed
+   103	        }
+   104	
+   105	    val rankPoints: Int
+   106	        get() = (wins * 2) + draws + ChessProgression.achievements.sumOf { def ->
+   107	            if (achievements[def.id]?.claimed == true) def.rewardPoints else 0
+   108	        }
+   109	
+   110	    fun rank(): ChessRank {
+   111	        return ChessRank.entries.lastOrNull { rankPoints >= it.minPoints } ?: ChessRank.PEMULA
+   112	    }
+   113	
+   114	    fun nextRank(): ChessRank? {
+   115	        val current = rank()
+   116	        val idx = ChessRank.entries.indexOf(current)
+   117	        return ChessRank.entries.getOrNull(idx + 1)
+   118	    }
+   119	
+   120	    fun unlockedMedalsCount(): Int {
+   121	        return ChessProgression.medals.count { it.isUnlocked(this) }
+   122	    }
+   123	}
+   124	
+   125	object ChessProgression {
+   126	
+   127	    val medals: List<ChessMedalDef> = listOf(
+   128	        ChessMedalDef(
+   129	            id = "medal_bronze",
+   130	            title = "Pingat Gangsa",
+   131	            tierLabel = "GANGSA",
+   132	            requirementText = "Menang sekurang-kurangnya 1 perlawanan catur.",
+   133	            primaryHex = 0xFFCD7F32,
+   134	            secondaryHex = 0xFF6D3B12,
+   135	            pieceIcon = PieceType.PAWN,
+   136	            isUnlocked = { it.wins >= 1 }
+   137	        ),
+   138	        ChessMedalDef(
+   139	            id = "medal_silver",
+   140	            title = "Pingat Perak",
+   141	            tierLabel = "PERAK",
+   142	            requirementText = "Capai 5 kemenangan dalam perlawanan catur.",
+   143	            primaryHex = 0xFFE5EAF0,
+   144	            secondaryHex = 0xFF6B7785,
+   145	            pieceIcon = PieceType.KNIGHT,
+   146	            isUnlocked = { it.wins >= 5 }
+   147	        ),
+   148	        ChessMedalDef(
+   149	            id = "medal_gold",
+   150	            title = "Pingat Emas",
+   151	            tierLabel = "EMAS",
+   152	            requirementText = "Capai 15 kemenangan dalam perlawanan catur.",
+   153	            primaryHex = 0xFFFFD54F,
+   154	            secondaryHex = 0xFF9E6B00,
+   155	            pieceIcon = PieceType.QUEEN,
+   156	            isUnlocked = { it.wins >= 15 }
+   157	        ),
+   158	        ChessMedalDef(
+   159	            id = "medal_streak",
+   160	            title = "Pingat Kilat",
+   161	            tierLabel = "STREAK",
+   162	            requirementText = "Menang 3 perlawanan berturut-turut.",
+   163	            primaryHex = 0xFF80DEEA,
+   164	            secondaryHex = 0xFF006064,
+   165	            pieceIcon = PieceType.BISHOP,
+   166	            isUnlocked = { it.bestWinStreak >= 3 }
+   167	        ),
+   168	        ChessMedalDef(
+   169	            id = "medal_bot_slayer",
+   170	            title = "Pemburu Bot",
+   171	            tierLabel = "ELIT",
+   172	            requirementText = "Tewaskan Bot tahap Susah sekurang-kurangnya sekali.",
+   173	            primaryHex = 0xFFEF5350,
+   174	            secondaryHex = 0xFF7F0000,
+   175	            pieceIcon = PieceType.ROOK,
+   176	            isUnlocked = { it.botHardWins >= 1 }
+   177	        ),
+   178	        ChessMedalDef(
+   179	            id = "medal_diamond",
+   180	            title = "Pingat Berlian",
+   181	            tierLabel = "BERLIAN",
+   182	            requirementText = "Capai 30 kemenangan ATAU buka 10 pencapaian.",
+   183	            primaryHex = 0xFFE1F5FE,
+   184	            secondaryHex = 0xFF29B6F6,
+   185	            pieceIcon = PieceType.KING,
+   186	            isUnlocked = { it.wins >= 30 || it.unlockedAchievementCount >= 10 }
+   187	        )
+   188	    )
+   189	
+   190	    val achievements: List<ChessAchievementDef> = listOf(
+   191	        ChessAchievementDef(
+   192	            id = "first_match",
+   193	            title = "Langkah Pertama",
+   194	            description = "Tamatkan perlawanan catur pertama anda.",
+   195	            target = 1,
+   196	            rewardPoints = 2,
+   197	            progress = { it.totalMatches }
+   198	        ),
+   199	        ChessAchievementDef(
+   200	            id = "first_win",
+   201	            title = "Kemenangan Sulung",
+   202	            description = "Catat kemenangan pertama di atas papan.",
+   203	            target = 1,
+   204	            rewardPoints = 3,
+   205	            progress = { it.wins }
+   206	        ),
+   207	        ChessAchievementDef(
+   208	            id = "checkmate_3",
+   209	            title = "Raja Checkmate",
+   210	            description = "Menang 3 perlawanan dengan Checkmate.",
+   211	            target = 3,
+   212	            rewardPoints = 4,
+   213	            progress = { it.checkmateWins }
+   214	        ),
+   215	        ChessAchievementDef(
+   216	            id = "fast_checkmate",
+   217	            title = "Checkmate Kilat",
+   218	            description = "Menang Checkmate dalam 25 langkah atau kurang.",
+   219	            target = 1,
+   220	            rewardPoints = 5,
+   221	            progress = { it.fastCheckmateWins }
+   222	        ),
+   223	        ChessAchievementDef(
+   224	            id = "bot_easy",
+   225	            title = "Pemanas Badan",
+   226	            description = "Tewaskan Bot tahap Senang.",
+   227	            target = 1,
+   228	            rewardPoints = 2,
+   229	            progress = { it.botEasyWins }
+   230	        ),
+   231	        ChessAchievementDef(
+   232	            id = "bot_medium",
+   233	            title = "Penakluk Sederhana",
+   234	            description = "Tewaskan Bot tahap Sederhana.",
+   235	            target = 1,
+   236	            rewardPoints = 4,
+   237	            progress = { it.botMediumWins }
+   238	        ),
+   239	        ChessAchievementDef(
+   240	            id = "bot_hard",
+   241	            title = "Penumpas Grandmaster",
+   242	            description = "Tewaskan Bot tahap Susah.",
+   243	            target = 1,
+   244	            rewardPoints = 8,
+   245	            progress = { it.botHardWins }
+   246	        ),
+   247	        ChessAchievementDef(
+   248	            id = "streak_3",
+   249	            title = "Rentetan 3 Kemenangan",
+   250	            description = "Menang 3 perlawanan berturut-turut.",
+   251	            target = 3,
+   252	            rewardPoints = 4,
+   253	            progress = { it.bestWinStreak }
+   254	        ),
+   255	        ChessAchievementDef(
+   256	            id = "streak_5",
+   257	            title = "Tak Terkalahkan",
+   258	            description = "Menang 5 perlawanan berturut-turut.",
+   259	            target = 5,
+   260	            rewardPoints = 7,
+   261	            progress = { it.bestWinStreak }
+   262	        ),
+   263	        ChessAchievementDef(
+   264	            id = "royal_castle",
+   265	            title = "Kubu Raja",
+   266	            description = "Lakukan gerakan Castling dalam permainan.",
+   267	            target = 1,
+   268	            rewardPoints = 2,
+   269	            progress = { it.castlesPerformed }
+   270	        ),
+   271	        ChessAchievementDef(
+   272	            id = "pawn_promo",
+   273	            title = "Kebangkitan Bidak",
+   274	            description = "Promosikan bidak hingga ke hujung papan.",
+   275	            target = 1,
+   276	            rewardPoints = 3,
+   277	            progress = { it.promotionsPerformed }
+   278	        ),
+   279	        ChessAchievementDef(
+   280	            id = "queen_alive",
+   281	            title = "Ratu Abadi",
+   282	            description = "Menang perlawanan tanpa kehilangan Ratu anda.",
+   283	            target = 1,
+   284	            rewardPoints = 4,
+   285	            progress = { it.queenPreservedWins }
+   286	        ),
+   287	        ChessAchievementDef(
+   288	            id = "capture_50",
+   289	            title = "Pemburu Buah",
+   290	            description = "Makan 50 buah lawan secara terkumpul.",
+   291	            target = 50,
+   292	            rewardPoints = 5,
+   293	            progress = { it.totalCaptures }
+   294	        ),
+   295	        ChessAchievementDef(
+   296	            id = "veteran_10",
+   297	            title = "Pemain Tegar",
+   298	            description = "Kumpul 10 kemenangan catur keseluruhan.",
+   299	            target = 10,
+   300	            rewardPoints = 6,
+   301	            progress = { it.wins }
+   302	        )
+   303	    )
+   304	
+   305	    fun evaluateAchievements(profile: ChessProfileData): ChessProfileData {
+   306	        val updated = profile.achievements.toMutableMap()
+   307	        for (def in achievements) {
+   308	            val currentVal = def.progress(profile)
+   309	            val existing = updated[def.id]
+   310	            if (currentVal >= def.target) {
+   311	                if (existing == null || !existing.unlocked) {
+   312	                    updated[def.id] = ChessAchievementRecord(
+   313	                        unlocked = true,
+   314	                        claimed = existing?.claimed ?: false,
+   315	                        claimedAt = existing?.claimedAt ?: 0L
+   316	                    )
+   317	                }
+   318	            }
+   319	        }
+   320	        return profile.copy(achievements = updated)
+   321	    }
+   322	}
+
+===== 2. STRUKTUR UI & VIEWMODEL =====
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:93:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:94:fun ChessProfileSelectScreen(
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:405:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:406:fun ChessProfileLobbyScreen(
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:923:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:924:fun GlossyCardBox(
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:929:    content: @Composable () -> Unit
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:964:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:965:fun ChessAvatarBadge(
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1015:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1016:private fun ChessMedalTile(
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1111:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1112:private fun ChessAchievementCard(
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1253:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1254:private fun ModeSelectChip(
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1287:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1288:private fun MiniStatColumn(label: String, value: String, valueColor: Color) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1295:@Composable
+app/src/main/java/com/muzrc/caturmy/ui/ChessProfileScreens.kt:1296:private fun ChessProfileEditorDialog(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:34:data class ChessUiState(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:60:class ChessViewModel(application: Application) : AndroidViewModel(application) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:97:    fun openProfileSelector() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:103:    fun openProfileLobby() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:109:    fun selectProfile(profileId: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:124:    fun createProfile(name: String, avatarId: Int, openLobbyImmediately: Boolean = true) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:146:    fun updateProfile(profileId: String, name: String, avatarId: Int) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:166:    fun deleteProfile(profileId: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:188:    fun claimAchievement(achievementId: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:207:    fun startFreshMatchFromLobby() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:215:    fun resumeMatchFromLobby() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:226:    fun onSquareClicked(square: Square) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:255:    fun onPromotionSelected(pieceType: PieceType) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:261:    fun cancelPromotion() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:265:    private fun executeMove(move: ChessMove, promotion: PieceType?) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:298:    private fun triggerBotIfNeeded() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:328:    fun undoLastMove() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:355:    fun newGame() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:378:    fun resignCurrentPlayer() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:397:    fun declareDraw() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:409:    fun saveChessPlayerNames(white: String, black: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:421:    fun updateSettings(newSettings: AppSettings) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:441:    fun clearHistoryForGame(gameType: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:446:    fun clearHistory() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:451:    private fun ensureClockRunning() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:495:    private fun stopClock() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:500:    private fun cancelBot() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:506:    private fun saveMatchResultIfNeeded(snap: ChessSnapshot) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:595:    override fun onCleared() {
+
+===== 3. LOGIK ACHIEVEMENT & PROFIL (VIEWMODEL + PREFS + NAV) =====
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-6-import com.muzrc.caturmy.audio.ChessSoundEngine
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-7-import com.muzrc.caturmy.bot.BotDifficulty
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:8:import com.muzrc.caturmy.chess.ChessAchievementRecord
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-9-import com.muzrc.caturmy.chess.ChessBot
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-10-import com.muzrc.caturmy.chess.ChessEngine
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-11-import com.muzrc.caturmy.chess.ChessMove
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:12:import com.muzrc.caturmy.chess.ChessProfileData
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-13-import com.muzrc.caturmy.chess.ChessProgression
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-14-import com.muzrc.caturmy.chess.ChessScreenPhase
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-15-import com.muzrc.caturmy.chess.ChessSnapshot
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:16:import com.muzrc.caturmy.chess.GameStatus
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-17-import com.muzrc.caturmy.chess.PieceColor
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-18-import com.muzrc.caturmy.chess.PieceType
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-32-import kotlinx.coroutines.withContext
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-33-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:34:data class ChessUiState(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:35:    val screenPhase: ChessScreenPhase = ChessScreenPhase.SELECT_PROFILE,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:36:    val profiles: List<ChessProfileData> = emptyList(),
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:37:    val activeProfileId: String = "chess_default_1",
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-38-    val snapshot: ChessSnapshot = ChessEngine.initialSnapshot(),
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-39-    val selectedSquare: Square? = null,
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-49-    val newlyUnlockedCount: Int = 0
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-50-) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:51:    val activeProfile: ChessProfileData
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:52:        get() = profiles.firstOrNull { it.id == activeProfileId }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:53:            ?: profiles.firstOrNull()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:54:            ?: ChessProfileData(id = "chess_default_1", name = settings.chessWhiteName)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-55-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-56-    val hasOngoingGame: Boolean
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-68-    private var recordSavedForCurrentGame = false
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-69-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:70:    private val _uiState = MutableStateFlow(ChessUiState())
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:71:    val uiState: StateFlow<ChessUiState> = _uiState.asStateFlow()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-72-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-73-    init {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-74-        val loadedSettings = prefs.loadSettings()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-75-        val loadedHistory = prefs.loadHistory()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:76:        val loadedProfiles = prefs.loadChessProfiles(loadedSettings.chessWhiteName)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:77:        val savedActiveId = prefs.loadActiveChessProfileId()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:78:        val resolvedActive = loadedProfiles.firstOrNull { it.id == savedActiveId } ?: loadedProfiles.first()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-79-        val syncedSettings = if (loadedSettings.chessWhiteName != resolvedActive.name) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-80-            loadedSettings.copy(chessWhiteName = resolvedActive.name).also { prefs.saveSettings(it) }
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-83-        }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-84-        val initialTime = syncedSettings.timeControlMinutes * 60_000L
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:85:        _uiState.value = ChessUiState(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:86:            screenPhase = ChessScreenPhase.SELECT_PROFILE,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:87:            profiles = loadedProfiles,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:88:            activeProfileId = resolvedActive.id,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-89-            snapshot = ChessEngine.initialSnapshot(),
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-90-            whiteTimeMillis = initialTime,
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-95-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-96-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:97:    fun openProfileSelector() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-98-        stopClock()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-99-        cancelBot()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:100:        _uiState.update { it.copy(screenPhase = ChessScreenPhase.SELECT_PROFILE) }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-101-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-102-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:103:    fun openProfileLobby() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-104-        stopClock()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-105-        cancelBot()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:106:        _uiState.update { it.copy(screenPhase = ChessScreenPhase.PROFILE_LOBBY, newlyUnlockedCount = 0) }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-107-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-108-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:109:    fun selectProfile(profileId: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:110:        val target = _uiState.value.profiles.firstOrNull { it.id == profileId } ?: return
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:111:        prefs.saveActiveChessProfileId(target.id)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-112-        val updatedSettings = _uiState.value.settings.copy(chessWhiteName = target.name)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-113-        prefs.saveSettings(updatedSettings)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-114-        _uiState.update {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-115-            it.copy(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:116:                activeProfileId = target.id,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-117-                settings = updatedSettings,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:118:                screenPhase = ChessScreenPhase.PROFILE_LOBBY,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-119-                newlyUnlockedCount = 0
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-120-            )
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-122-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-123-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:124:    fun createProfile(name: String, avatarId: Int, openLobbyImmediately: Boolean = true) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:125:        val cleanName = name.trim().ifEmpty { "Pemain ${_uiState.value.profiles.size + 1}" }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:126:        val newProfile = ChessProfileData(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-127-            id = "chess_${System.currentTimeMillis()}",
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-128-            name = cleanName,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-129-            avatarId = avatarId
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-130-        )
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:131:        val updatedList = _uiState.value.profiles + newProfile
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:132:        prefs.saveChessProfiles(updatedList)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:133:        prefs.saveActiveChessProfileId(newProfile.id)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:134:        val updatedSettings = _uiState.value.settings.copy(chessWhiteName = newProfile.name)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-135-        prefs.saveSettings(updatedSettings)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-136-        _uiState.update {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-137-            it.copy(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:138:                profiles = updatedList,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:139:                activeProfileId = newProfile.id,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-140-                settings = updatedSettings,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:141:                screenPhase = if (openLobbyImmediately) ChessScreenPhase.PROFILE_LOBBY else it.screenPhase
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-142-            )
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-143-        }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-144-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-145-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:146:    fun updateProfile(profileId: String, name: String, avatarId: Int) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-147-        val cleanName = name.trim().ifEmpty { "Pemain Catur" }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:148:        val updatedList = _uiState.value.profiles.map { p ->
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:149:            if (p.id == profileId) p.copy(name = cleanName, avatarId = avatarId) else p
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-150-        }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:151:        prefs.saveChessProfiles(updatedList)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:152:        val isActive = _uiState.value.activeProfileId == profileId
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-153-        val updatedSettings = if (isActive) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-154-            _uiState.value.settings.copy(chessWhiteName = cleanName).also { prefs.saveSettings(it) }
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-158-        _uiState.update {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-159-            it.copy(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:160:                profiles = updatedList,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-161-                settings = updatedSettings
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-162-            )
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-164-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-165-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:166:    fun deleteProfile(profileId: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:167:        val currentList = _uiState.value.profiles
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-168-        if (currentList.size <= 1) return
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:169:        val remaining = currentList.filterNot { it.id == profileId }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:170:        prefs.saveChessProfiles(remaining)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:171:        val nextActive = if (_uiState.value.activeProfileId == profileId) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-172-            remaining.first()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-173-        } else {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:174:            remaining.firstOrNull { it.id == _uiState.value.activeProfileId } ?: remaining.first()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-175-        }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:176:        prefs.saveActiveChessProfileId(nextActive.id)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-177-        val updatedSettings = _uiState.value.settings.copy(chessWhiteName = nextActive.name)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-178-        prefs.saveSettings(updatedSettings)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-179-        _uiState.update {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-180-            it.copy(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:181:                profiles = remaining,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:182:                activeProfileId = nextActive.id,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-183-                settings = updatedSettings
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-184-            )
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-186-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-187-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:188:    fun claimAchievement(achievementId: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:189:        val active = _uiState.value.activeProfile
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:190:        val rec = active.achievements[achievementId] ?: return
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-191-        if (!rec.unlocked || rec.claimed) return
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-192-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:193:        val updatedAch = active.achievements.toMutableMap()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:194:        updatedAch[achievementId] = ChessAchievementRecord(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-195-            unlocked = true,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-196-            claimed = true,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-197-            claimedAt = System.currentTimeMillis()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-198-        )
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:199:        val updatedProfile = active.copy(achievements = updatedAch)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:200:        val updatedList = _uiState.value.profiles.map { if (it.id == active.id) updatedProfile else it }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:201:        prefs.saveChessProfiles(updatedList)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-202-        val s = _uiState.value.settings
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-203-        soundEngine.playMove(s.soundEnabled, s.vibrationEnabled)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:204:        _uiState.update { it.copy(profiles = updatedList) }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-205-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-206-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-207-    fun startFreshMatchFromLobby() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:208:        val active = _uiState.value.activeProfile
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-209-        val synced = _uiState.value.settings.copy(chessWhiteName = active.name)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-210-        prefs.saveSettings(synced)
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-215-    fun resumeMatchFromLobby() {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-216-        val state = _uiState.value
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:217:        val synced = state.settings.copy(chessWhiteName = state.activeProfile.name)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-218-        prefs.saveSettings(synced)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-219-        _uiState.update { it.copy(settings = synced, screenPhase = ChessScreenPhase.PLAYING) }
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-408-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-409-    fun saveChessPlayerNames(white: String, black: String) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:410:        val cleanWhite = white.trim().ifEmpty { _uiState.value.activeProfile.name }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-411-        prefs.saveChessNames(cleanWhite, black)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:412:        val activeId = _uiState.value.activeProfileId
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:413:        val updatedProfiles = _uiState.value.profiles.map { p ->
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-414-            if (p.id == activeId) p.copy(name = cleanWhite) else p
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-415-        }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:416:        prefs.saveChessProfiles(updatedProfiles)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-417-        val refreshed = prefs.loadSettings()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:418:        _uiState.update { it.copy(settings = refreshed, profiles = updatedProfiles) }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-419-    }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-420-
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-432-            )
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-433-        }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:434:        if (latest.chessVsBot && _uiState.value.screenPhase == ChessScreenPhase.PLAYING) {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-435-            triggerBotIfNeeded()
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-436-        } else {
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-538-        prefs.addMatchRecord(rec)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-539-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:540:        // Kemas kini statistik & pencapaian profil aktif (Pemain Putih)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:541:        val active = state.activeProfile
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:542:        val unlockedBefore = active.unlockedAchievementCount
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-543-        val whiteWon = snap.status == GameStatus.CHECKMATE_WHITE_WINS ||
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-544-            snap.status == GameStatus.TIMEOUT_WHITE_WINS ||
+--
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-579-            queenPreservedWins = active.queenPreservedWins + if (whiteWon && !whiteLostQueen) 1 else 0
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-580-        )
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:581:        val evaluatedProfile = ChessProgression.evaluateAchievements(updatedStats)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:582:        val newlyUnlocked = (evaluatedProfile.unlockedAchievementCount - unlockedBefore).coerceAtLeast(0)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:583:        val updatedProfiles = state.profiles.map { if (it.id == active.id) evaluatedProfile else it }
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:584:        prefs.saveChessProfiles(updatedProfiles)
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-585-
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-586-        _uiState.update {
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-587-            it.copy(
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt:588:                profiles = updatedProfiles,
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-589-                matchHistory = prefs.loadHistory(),
+app/src/main/java/com/muzrc/caturmy/ui/ChessViewModel.kt-590-                newlyUnlockedCount = newlyUnlocked
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-2-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-3-import android.content.Context
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:4:import com.muzrc.caturmy.chess.ChessAchievementRecord
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:5:import com.muzrc.caturmy.chess.ChessProfileData
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-6-import com.muzrc.caturmy.chess.ChessProgression
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:7:import com.muzrc.caturmy.dam.DamAchievementRecord
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:8:import com.muzrc.caturmy.dam.DamProfileData
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-9-import com.muzrc.caturmy.dam.DamProgression
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:10:import com.muzrc.caturmy.fighting.StickmanAchievementRecord
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:11:import com.muzrc.caturmy.fighting.StickmanProfileData
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-12-import com.muzrc.caturmy.mario.MarioPower
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-13-import com.muzrc.caturmy.mario.MarioSaveData
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:14:import com.muzrc.caturmy.math.MathAchievementRecord
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:15:import com.muzrc.caturmy.math.MathProfileData
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:16:import com.muzrc.caturmy.snakes.SnakesAchievementRecord
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:17:import com.muzrc.caturmy.snakes.SnakesProfileData
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-18-import com.muzrc.caturmy.snakes.SnakesProgression
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-19-import org.json.JSONArray
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-185-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-186-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:187:    fun loadChessProfiles(defaultName: String = "Pemain Putih"): List<ChessProfileData> {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-188-        val fallbackName = defaultName.trim().ifEmpty { "Pemain Putih" }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:189:        val raw = prefs.getString("chess_profiles_json", null)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-190-        if (raw.isNullOrBlank()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:191:            return listOf(ChessProfileData(id = "chess_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-192-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-193-        return try {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-194-            val arr = JSONArray(raw)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:195:            val list = mutableListOf<ChessProfileData>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-196-            for (i in 0 until arr.length()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-197-                val o = arr.getJSONObject(i)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:198:                val achMap = mutableMapOf<String, ChessAchievementRecord>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:199:                val achObj = o.optJSONObject("achievements")
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-200-                if (achObj != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-201-                    val keys = achObj.keys()
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-204-                        val item = achObj.optJSONObject(k)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-205-                        if (item != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:206:                            achMap[k] = ChessAchievementRecord(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-207-                                unlocked = item.optBoolean("unlocked", false),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-208-                                claimed = item.optBoolean("claimed", false),
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-212-                    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-213-                }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:214:                val profile = ChessProfileData(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-215-                    id = o.optString("id", "chess_p_$i").ifBlank { "chess_p_$i" },
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-216-                    name = o.optString("name", fallbackName).ifBlank { fallbackName },
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-230-                    totalCaptures = o.optInt("totalCaptures", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-231-                    queenPreservedWins = o.optInt("queenPreservedWins", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:232:                    achievements = achMap
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-233-                )
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:234:                list.add(ChessProgression.evaluateAchievements(profile))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-235-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-236-            if (list.isEmpty()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:237:                listOf(ChessProfileData(id = "chess_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-238-            } else {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-239-                list
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-240-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-241-        } catch (_: Exception) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:242:            listOf(ChessProfileData(id = "chess_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-243-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-244-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-245-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:246:    fun saveChessProfiles(profiles: List<ChessProfileData>) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-247-        val arr = JSONArray()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:248:        for (p in profiles) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-249-            val o = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-250-            o.put("id", p.id)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-266-            o.put("queenPreservedWins", p.queenPreservedWins)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-267-            val achObj = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:268:            for ((k, rec) in p.achievements) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-269-                val item = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-270-                item.put("unlocked", rec.unlocked)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-273-                achObj.put(k, item)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-274-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:275:            o.put("achievements", achObj)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-276-            arr.put(o)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-277-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:278:        prefs.edit().putString("chess_profiles_json", arr.toString()).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-279-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-280-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:281:    fun loadActiveChessProfileId(): String {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:282:        return prefs.getString("chess_active_profile_id", "chess_default_1") ?: "chess_default_1"
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-283-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-284-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:285:    fun saveActiveChessProfileId(id: String) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:286:        prefs.edit().putString("chess_active_profile_id", id).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-287-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-288-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:289:    fun loadDamProfiles(defaultName: String = "Pemain Merah"): List<DamProfileData> {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-290-        val fallbackName = defaultName.trim().ifEmpty { "Pemain Merah" }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:291:        val raw = prefs.getString("dam_profiles_json", null)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-292-        if (raw.isNullOrBlank()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:293:            return listOf(DamProfileData(id = "dam_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-294-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-295-        return try {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-296-            val arr = JSONArray(raw)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:297:            val list = mutableListOf<DamProfileData>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-298-            for (i in 0 until arr.length()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-299-                val o = arr.getJSONObject(i)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:300:                val achMap = mutableMapOf<String, DamAchievementRecord>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:301:                val achObj = o.optJSONObject("achievements")
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-302-                if (achObj != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-303-                    val keys = achObj.keys()
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-306-                        val item = achObj.optJSONObject(k)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-307-                        if (item != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:308:                            achMap[k] = DamAchievementRecord(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-309-                                unlocked = item.optBoolean("unlocked", false),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-310-                                claimed = item.optBoolean("claimed", false),
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-314-                    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-315-                }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:316:                val profile = DamProfileData(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-317-                    id = o.optString("id", "dam_p_$i").ifBlank { "dam_p_$i" },
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-318-                    name = o.optString("name", fallbackName).ifBlank { fallbackName },
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-332-                    wins10x10 = o.optInt("wins10x10", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-333-                    wins12x12 = o.optInt("wins12x12", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:334:                    achievements = achMap
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-335-                )
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:336:                list.add(DamProgression.evaluateAchievements(profile))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-337-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-338-            if (list.isEmpty()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:339:                listOf(DamProfileData(id = "dam_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-340-            } else {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-341-                list
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-342-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-343-        } catch (_: Exception) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:344:            listOf(DamProfileData(id = "dam_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-345-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-346-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-347-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:348:    fun saveDamProfiles(profiles: List<DamProfileData>) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-349-        val arr = JSONArray()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:350:        for (p in profiles) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-351-            val o = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-352-            o.put("id", p.id)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-368-            o.put("wins12x12", p.wins12x12)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-369-            val achObj = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:370:            for ((k, rec) in p.achievements) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-371-                val item = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-372-                item.put("unlocked", rec.unlocked)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-375-                achObj.put(k, item)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-376-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:377:            o.put("achievements", achObj)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-378-            arr.put(o)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-379-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:380:        prefs.edit().putString("dam_profiles_json", arr.toString()).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-381-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-382-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:383:    fun loadActiveDamProfileId(): String {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:384:        return prefs.getString("dam_active_profile_id", "dam_default_1") ?: "dam_default_1"
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-385-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-386-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:387:    fun saveActiveDamProfileId(id: String) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:388:        prefs.edit().putString("dam_active_profile_id", id).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-389-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-390-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:391:    fun loadSnakesProfiles(defaultName: String = "Pemain 1"): List<SnakesProfileData> {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-392-        val fallbackName = defaultName.trim().ifEmpty { "Pemain 1" }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:393:        val raw = prefs.getString("snakes_profiles_json", null)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-394-        if (raw.isNullOrBlank()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:395:            return listOf(SnakesProfileData(id = "snakes_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-396-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-397-        return try {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-398-            val arr = JSONArray(raw)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:399:            val list = mutableListOf<SnakesProfileData>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-400-            for (i in 0 until arr.length()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-401-                val o = arr.getJSONObject(i)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:402:                val achMap = mutableMapOf<String, SnakesAchievementRecord>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:403:                val achObj = o.optJSONObject("achievements")
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-404-                if (achObj != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-405-                    val keys = achObj.keys()
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-408-                        val item = achObj.optJSONObject(k)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-409-                        if (item != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:410:                            achMap[k] = SnakesAchievementRecord(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-411-                                unlocked = item.optBoolean("unlocked", false),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-412-                                claimed = item.optBoolean("claimed", false),
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-416-                    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-417-                }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:418:                val profile = SnakesProfileData(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-419-                    id = o.optString("id", "snakes_p_$i").ifBlank { "snakes_p_$i" },
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-420-                    name = o.optString("name", fallbackName).ifBlank { fallbackName },
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-434-                    noSnakeWins = o.optInt("noSnakeWins", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-435-                    fastWins = o.optInt("fastWins", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:436:                    achievements = achMap
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-437-                )
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:438:                list.add(SnakesProgression.evaluateAchievements(profile))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-439-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-440-            if (list.isEmpty()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:441:                listOf(SnakesProfileData(id = "snakes_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-442-            } else {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-443-                list
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-444-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-445-        } catch (_: Exception) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:446:            listOf(SnakesProfileData(id = "snakes_default_1", name = fallbackName, avatarId = 0))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-447-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-448-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-449-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:450:    fun saveSnakesProfiles(profiles: List<SnakesProfileData>) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-451-        val arr = JSONArray()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:452:        for (p in profiles) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-453-            val o = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-454-            o.put("id", p.id)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-470-            o.put("fastWins", p.fastWins)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-471-            val achObj = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:472:            for ((k, rec) in p.achievements) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-473-                val item = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-474-                item.put("unlocked", rec.unlocked)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-477-                achObj.put(k, item)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-478-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:479:            o.put("achievements", achObj)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-480-            arr.put(o)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-481-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:482:        prefs.edit().putString("snakes_profiles_json", arr.toString()).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-483-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-484-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:485:    fun loadActiveSnakesProfileId(): String {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:486:        return prefs.getString("snakes_active_profile_id", "snakes_default_1") ?: "snakes_default_1"
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-487-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-488-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:489:    fun saveActiveSnakesProfileId(id: String) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:490:        prefs.edit().putString("snakes_active_profile_id", id).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-491-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-492-
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-637-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-638-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:639:    fun loadStickmanProfiles(defaultName: String = "Pejuang Biru"): List<StickmanProfileData> {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:640:        val raw = prefs.getString("sm_profiles_json", null)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-641-        if (raw.isNullOrBlank()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:642:            return listOf(StickmanProfileData(id = "default_p1", name = defaultName.trim().ifEmpty { "Pejuang Biru" }))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-643-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-644-        return try {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-645-            val arr = JSONArray(raw)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:646:            val list = mutableListOf<StickmanProfileData>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-647-            for (i in 0 until arr.length()) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-648-                val o = arr.getJSONObject(i)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:649:                val achMap = mutableMapOf<String, StickmanAchievementRecord>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:650:                val achObj = o.optJSONObject("achievements")
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-651-                if (achObj != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-652-                    val keys = achObj.keys()
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-655-                        val item = achObj.optJSONObject(k)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-656-                        if (item != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:657:                            achMap[k] = StickmanAchievementRecord(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-658-                                unlocked = item.optBoolean("unlocked", false),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-659-                                claimed = item.optBoolean("claimed", false),
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-672-                }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-673-                list.add(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:674:                    StickmanProfileData(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-675-                        id = o.optString("id", "p_$i").ifBlank { "p_$i" },
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-676-                        name = o.optString("name", "Pejuang").ifBlank { "Pejuang" },
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-683-                        bestBlocksInMatch = o.optInt("bestBlocksInMatch", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-684-                        arenasWonCodes = arenasSet,
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:685:                        achievements = achMap
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-686-                    )
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-687-                )
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-688-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:689:            if (list.isEmpty()) listOf(StickmanProfileData(id = "default_p1", name = defaultName)) else list
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-690-        } catch (_: Exception) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:691:            listOf(StickmanProfileData(id = "default_p1", name = defaultName))
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-692-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-693-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-694-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:695:    fun saveStickmanProfiles(profiles: List<StickmanProfileData>) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-696-        val arr = JSONArray()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:697:        for (p in profiles) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-698-            val o = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-699-            o.put("id", p.id)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-710-            o.put("arenasWonCodes", arenasArr)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-711-            val achObj = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:712:            for ((k, rec) in p.achievements) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-713-                val item = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-714-                item.put("unlocked", rec.unlocked)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-717-                achObj.put(k, item)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-718-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:719:            o.put("achievements", achObj)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-720-            arr.put(o)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-721-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:722:        prefs.edit().putString("sm_profiles_json", arr.toString()).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-723-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-724-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:725:    fun loadActiveStickmanProfileId(): String {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:726:        return prefs.getString("sm_active_profile_id", "default_p1") ?: "default_p1"
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-727-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-728-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:729:    fun saveActiveStickmanProfileId(id: String) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:730:        prefs.edit().putString("sm_active_profile_id", id).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-731-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-732-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:733:    fun loadMathProfile(): MathProfileData {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:734:        val raw = prefs.getString("math_profile_json", null) ?: return MathProfileData()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-735-        return try {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-736-            val o = JSONObject(raw)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:737:            val achMap = mutableMapOf<String, MathAchievementRecord>()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:738:            val achObj = o.optJSONObject("achievements")
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-739-            if (achObj != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-740-                val keys = achObj.keys()
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-743-                    val item = achObj.optJSONObject(k)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-744-                    if (item != null) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:745:                        achMap[k] = MathAchievementRecord(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-746-                            unlocked = item.optBoolean("unlocked", false),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-747-                            claimed = item.optBoolean("claimed", false),
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-751-                }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-752-            }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:753:            MathProfileData(
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-754-                playerName = o.optString("playerName", "Adik Pintar").ifBlank { "Adik Pintar" },
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-755-                avatarId = o.optInt("avatarId", 0),
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-759-                bestBlitzCorrect = o.optInt("bestBlitzCorrect", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-760-                bestHardScore = o.optInt("bestHardScore", 0).coerceAtLeast(0),
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:761:                achievements = achMap
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-762-            )
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-763-        } catch (_: Exception) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:764:            MathProfileData()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-765-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-766-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-767-
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:768:    fun saveMathProfile(profile: MathProfileData) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-769-        val o = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:770:        o.put("playerName", profile.playerName.trim().ifEmpty { "Adik Pintar" })
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:771:        o.put("avatarId", profile.avatarId)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:772:        o.put("totalCorrectAllTime", profile.totalCorrectAllTime)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:773:        o.put("totalGamesCompleted", profile.totalGamesCompleted)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:774:        o.put("bestStreakAllTime", profile.bestStreakAllTime)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:775:        o.put("bestBlitzCorrect", profile.bestBlitzCorrect)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:776:        o.put("bestHardScore", profile.bestHardScore)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-777-        val achObj = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:778:        for ((k, rec) in profile.achievements) {
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-779-            val item = JSONObject()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-780-            item.put("unlocked", rec.unlocked)
+--
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-783-            achObj.put(k, item)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-784-        }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:785:        o.put("achievements", achObj)
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt:786:        prefs.edit().putString("math_profile_json", o.toString()).apply()
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-787-    }
+app/src/main/java/com/muzrc/caturmy/data/AppPreferences.kt-788-
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-102-import com.muzrc.caturmy.chess.ChessPiece
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-103-import com.muzrc.caturmy.chess.ChessScreenPhase
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:104:import com.muzrc.caturmy.chess.GameStatus
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-105-import com.muzrc.caturmy.chess.PieceColor
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-106-import com.muzrc.caturmy.chess.PieceType
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-107-import com.muzrc.caturmy.dam.DamGameScreen
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:108:import com.muzrc.caturmy.dam.DamProfileLobbyScreen
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:109:import com.muzrc.caturmy.dam.DamProfileSelectScreen
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-110-import com.muzrc.caturmy.dam.DamScreenPhase
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-111-import com.muzrc.caturmy.dam.DamUiState
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-122-import com.muzrc.caturmy.math.MathViewModel
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-123-import com.muzrc.caturmy.snakes.SnakesGameScreen
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:124:import com.muzrc.caturmy.snakes.SnakesProfileLobbyScreen
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:125:import com.muzrc.caturmy.snakes.SnakesProfileSelectScreen
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-126-import com.muzrc.caturmy.snakes.SnakesScreenPhase
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-127-import com.muzrc.caturmy.snakes.SnakesUiState
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-248-                        activeGame = chosen
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-249-                        when (chosen) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:250:                            ActiveGame.CHESS -> viewModel.openProfileSelector()
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:251:                            ActiveGame.DAM -> damViewModel.openProfileSelector()
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:252:                            ActiveGame.SNAKES -> snakesViewModel.openProfileSelector()
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-253-                            else -> Unit
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-254-                        }
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-257-                )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-258-                1 -> when (activeGame) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:259:                    ActiveGame.CHESS -> ChessModuleHost(uiState = uiState, viewModel = viewModel)
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-260-                    ActiveGame.DAM -> DamModuleHost(uiState = damState, viewModel = damViewModel)
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-261-                    ActiveGame.SNAKES -> SnakesModuleHost(uiState = snakesState, viewModel = snakesViewModel)
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-296-
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-297-@Composable
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:298:private fun ChessModuleHost(uiState: ChessUiState, viewModel: ChessViewModel) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-299-    when (uiState.screenPhase) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:300:        ChessScreenPhase.SELECT_PROFILE -> ChessProfileSelectScreen(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-301-            uiState = uiState,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:302:            onSelectProfile = { viewModel.selectProfile(it) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:303:            onCreateProfile = { name, avatarId -> viewModel.createProfile(name, avatarId, openLobbyImmediately = true) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:304:            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:305:            onDeleteProfile = { viewModel.deleteProfile(it) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-306-        )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:307:        ChessScreenPhase.PROFILE_LOBBY -> ChessProfileLobbyScreen(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-308-            uiState = uiState,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:309:            onBackToProfiles = { viewModel.openProfileSelector() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:310:            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-311-            onUpdateSettings = { viewModel.updateSettings(it) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-312-            onStartNewGame = { viewModel.startFreshMatchFromLobby() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-313-            onResumeGame = { viewModel.resumeMatchFromLobby() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:314:            onClaimAchievement = { viewModel.claimAchievement(it) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-315-        )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-316-        ChessScreenPhase.PLAYING -> GameScreen(
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-324-private fun DamModuleHost(uiState: DamUiState, viewModel: DamViewModel) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-325-    when (uiState.screenPhase) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:326:        DamScreenPhase.SELECT_PROFILE -> DamProfileSelectScreen(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-327-            uiState = uiState,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:328:            onSelectProfile = { viewModel.selectProfile(it) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:329:            onCreateProfile = { name, avatarId -> viewModel.createProfile(name, avatarId, openLobbyImmediately = true) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:330:            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:331:            onDeleteProfile = { viewModel.deleteProfile(it) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-332-        )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:333:        DamScreenPhase.PROFILE_LOBBY -> DamProfileLobbyScreen(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-334-            uiState = uiState,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:335:            onBackToProfiles = { viewModel.openProfileSelector() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:336:            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-337-            onUpdateDamOptions = { size, flying, tabletop, hints, bot, diff ->
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-338-                viewModel.updateDamOptions(size, flying, tabletop, hints, bot, diff)
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-339-            },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:340:            onSaveBlackName = { black -> viewModel.savePlayerNames(uiState.activeProfile.name, black) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-341-            onStartNewGame = { viewModel.startFreshMatchFromLobby() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-342-            onResumeGame = { viewModel.resumeMatchFromLobby() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:343:            onClaimAchievement = { viewModel.claimAchievement(it) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-344-        )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-345-        DamScreenPhase.PLAYING -> DamGameScreen(
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-353-private fun SnakesModuleHost(uiState: SnakesUiState, viewModel: SnakesViewModel) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-354-    when (uiState.screenPhase) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:355:        SnakesScreenPhase.SELECT_PROFILE -> SnakesProfileSelectScreen(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-356-            uiState = uiState,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:357:            onSelectProfile = { viewModel.selectProfile(it) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:358:            onCreateProfile = { name, avatarId -> viewModel.createProfile(name, avatarId, openLobbyImmediately = true) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:359:            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:360:            onDeleteProfile = { viewModel.deleteProfile(it) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-361-        )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:362:        SnakesScreenPhase.PROFILE_LOBBY -> SnakesProfileLobbyScreen(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-363-            uiState = uiState,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-364-            storedNames = viewModel.getStoredNames(),
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:365:            onBackToProfiles = { viewModel.openProfileSelector() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:366:            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-367-            onChangePlayerCount = { viewModel.updateLobbyPlayerCount(it) },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-368-            onToggleQuickBot = { viewModel.toggleQuickBotMode() },
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-372-            onStartNewGame = { viewModel.startFreshMatchFromLobby() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-373-            onResumeGame = { viewModel.resumeMatchFromLobby() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:374:            onClaimAchievement = { viewModel.claimAchievement(it) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-375-        )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-376-        SnakesScreenPhase.PLAYING -> SnakesGameScreen(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-377-            uiState = uiState,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-378-            storedNames = viewModel.getStoredNames(),
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:379:            onBackToLobby = { viewModel.openProfileLobby() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-380-            onRollDice = { viewModel.rollDiceFromUser() },
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-381-            onChangePlayerCount = { viewModel.startNewGame(it) },
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-413-        GameLobbyCard(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-414-            title = "Catur Klasik",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:415:            subtitle = "Profil, Pingat & Pencapaian • Papan Hitam/Putih Glossy • 2P & Bot",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-416-            badge = "2P / Bot",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-417-            icon = Icons.Default.GridView,
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-423-        GameLobbyCard(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-424-            title = "Dam Merah & Hitam",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:425:            subtitle = "Profil, Pingat & Pencapaian • Papan Merah/Hitam Glossy • 8x8 / 10x10 / 12x12",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-426-            badge = "2P / Bot",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-427-            icon = Icons.Default.RadioButtonChecked,
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-433-        GameLobbyCard(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-434-            title = "Dam Ular Berwarna",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:435:            subtitle = "Profil, Pingat & Pencapaian • Papan 10x10 Glossy 3D • 2-4P & Bot",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-436-            badge = "2-4P / Bot",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-437-            icon = Icons.Default.Casino,
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-473-        GameLobbyCard(
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-474-            title = "Cabaran Matematik",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:475:            subtitle = "Lumba 60s & Santai • 4 Jawapan Ceria • 16 Piala, Rank Gelaran & Profil",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-476-            badge = "1P / Kuiz",
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-477-            icon = Icons.Default.Calculate,
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-558-
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-559-@Composable
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:560:private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-561-    val snap = uiState.snapshot
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-562-    val settings = uiState.settings
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:563:    val activeProfile = uiState.activeProfile
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:564:    var showChessNamesDialog by remember { mutableStateOf(false) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:565:    var showChessSettingsDialog by remember { mutableStateOf(false) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-566-
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-567-    val botDiff = BotDifficulty.fromCode(settings.chessBotLevel)
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-628-                        isBotThinking = uiState.isBotThinking,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-629-                        newlyUnlockedCount = uiState.newlyUnlockedCount,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:630:                        onBackToLobby = { viewModel.openProfileLobby() }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-631-                    )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-632-
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-660-                        captured = snap.capturedByWhite,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-661-                        rotate180 = false,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:662:                        avatarId = activeProfile.avatarId,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-663-                        onEditName = { showChessNamesDialog = true }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-664-                    )
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-690-                    isBotThinking = uiState.isBotThinking,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-691-                    newlyUnlockedCount = uiState.newlyUnlockedCount,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:692:                    onBackToLobby = { viewModel.openProfileLobby() }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-693-                )
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-694-
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-713-                    captured = snap.capturedByWhite,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-714-                    rotate180 = false,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:715:                    avatarId = activeProfile.avatarId,
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-716-                    onEditName = { showChessNamesDialog = true }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-717-                )
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-814-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-815-        ) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:816:            Icon(Icons.Default.ArrowBack, contentDescription = "Lobi Profil", tint = PureWhite, modifier = Modifier.size(14.dp))
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:817:            Text("Profil", color = PureWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-818-            if (newlyUnlockedCount > 0) {
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:819:                Icon(Icons.Default.EmojiEvents, contentDescription = "Pencapaian Baru", tint = GlossyGold, modifier = Modifier.size(13.dp))
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-820-            }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-821-        }
+--
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-1266-    val mathRecords = remember(records) { records.filter { it.gameType == GameTypes.MATH } }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-1267-
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt:1268:    var expandChess by remember { mutableStateOf(false) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-1269-    var expandDam by remember { mutableStateOf(false) }
+app/src/main/java/com/muzrc/caturmy/ui/CaturMyApp.kt-1270-    var expandSnakes by remember { mutableStateOf(false) }
