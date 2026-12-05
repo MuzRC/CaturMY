@@ -32,7 +32,11 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     DESERT_PYRAMID(MarioBgmStyle.OVERWORLD),
     SNOW_ICE(MarioBgmStyle.OVERWORLD),
     CRYSTAL_CAVERN(MarioBgmStyle.UNDERGROUND),
-    FINAL_FORTRESS(MarioBgmStyle.CASTLE)
+    FINAL_FORTRESS(MarioBgmStyle.CASTLE),
+    JUNGLE_NIGHT(MarioBgmStyle.OVERWORLD),
+    DEEP_OCEAN(MarioBgmStyle.UNDERGROUND),
+    SPACE_STATION(MarioBgmStyle.UNDERGROUND),
+    DRAGON_FORTRESS(MarioBgmStyle.CASTLE)
 }
 
 data class MarioLevelPhysics(
@@ -59,7 +63,7 @@ enum class TileType {
 }
 
 data class MarioLevelDef(
-    val index: Int, // 0..7 (World 1-1 hingga 2-4)
+    val index: Int, // 0..11 (World 1-1 hingga 3-4)
     val code: String,
     val title: String,
     val subtitle: String,
@@ -139,7 +143,8 @@ data class MarioParticle(
     val life: Float,
     val maxLife: Float,
     val isCoinPop: Boolean = false,
-    val textPopup: String? = null
+    val textPopup: String? = null,
+    val noGravity: Boolean = false
 )
 
 data class MarioInput(

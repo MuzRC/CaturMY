@@ -42,7 +42,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     private var fireballCooldown = 0f
     private var nextEntityId = 1L
     private var historySavedForRun = false
-    private var bgmHurryActive = false
 
     private val _uiState = MutableStateFlow(MarioUiState())
     val uiState: StateFlow<MarioUiState> = _uiState.asStateFlow()
@@ -71,7 +70,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun startBgmForCurrentLevel(hurryUp: Boolean = false) {
+    // Main tema 8-bit SEKALI SAHAJA (mula game, muat save, respawn/ulang, atau masuk dunia baru)
+    private fun playThemeOnceForCurrentLevel() {
         val cur = _uiState.value
         val s = prefs.loadSettings()
         val canPlay = cur.screenMode == MarioScreenMode.PLAYING &&
@@ -83,16 +83,13 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             s.soundEnabled &&
             s.marioBgmEnabled
         if (canPlay) {
-            bgmHurryActive = hurryUp
-            soundEngine.startMarioBgm(cur.levelDef.theme.bgmStyle, hurryUp = hurryUp, enabled = true)
+            soundEngine.startMarioBgm(cur.levelDef.theme.bgmStyle, enabled = true)
         } else {
-            bgmHurryActive = false
             soundEngine.stopMarioBgm()
         }
     }
 
     fun stopBgm() {
-        bgmHurryActive = false
         soundEngine.stopMarioBgm()
     }
 
@@ -177,7 +174,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 maxUnlockedLevel = maxUnlocked
             )
         }
-        startBgmForCurrentLevel(hurryUp = false)
+        playThemeOnceForCurrentLevel()
     }
 
     fun loadSavedGame() {
@@ -210,7 +207,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 bannerTimer = 1.6f
             )
         }
-        startBgmForCurrentLevel(hurryUp = false)
+        playThemeOnceForCurrentLevel()
     }
 
     fun saveCurrentProgress() {
@@ -285,11 +282,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { it.copy(bgmEnabled = enabled) }
         if (!enabled) {
             stopBgm()
-        } else {
-            val cur = _uiState.value
-            if (cur.screenMode == MarioScreenMode.PLAYING && !cur.isPaused) {
-                startBgmForCurrentLevel(hurryUp = cur.timeLeft < 60f)
-            }
         }
     }
 
@@ -301,10 +293,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             clearInput()
             stopBgm()
         }
+        // Tidak sambung semula bunyi tema bila unpause - kekal senyap sampai ulang/dunia baru
         _uiState.update { it.copy(isPaused = nextPaused, saveNotice = null) }
-        if (!nextPaused) {
-            startBgmForCurrentLevel(hurryUp = cur.timeLeft < 60f)
-        }
     }
 
     fun setInput(update: (MarioInput) -> MarioInput) {
@@ -347,7 +337,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             "WORLD ${def.code} • ${def.title.uppercase()}"
         }
 
-        bgmHurryActive = false
         _uiState.update { state ->
             state.copy(
                 currentLevelIndex = def.index,
@@ -377,7 +366,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =========================================================================
-    // GELUNG SIMULASI 60FPS + FIZIK KHAS DUNIA
+    // GELUNG SIMULASI 60FPS + FIZIK KHAS 12 DUNIA
     // =========================================================================
     fun stepFrame(dtRaw: Float) {
         val cur = _uiState.value
@@ -443,7 +432,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         spawnX = 2.5f,
                         spawnY = 10.0f
                     )
-                    startBgmForCurrentLevel(hurryUp = false)
+                    // Main sekali tema dunia semasa bila player ulang semula lepas mati
+                    playThemeOnceForCurrentLevel()
                 } else {
                     stopBgm()
                     prefs.updateMarioBestScore(cur.currentLevelIndex, score)
@@ -471,7 +461,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // 2. Jika Mario sudah capai Tiang Bendera (gelongsor turun & buka tahap seterusnya!)
+        // 2. Jika Mario sudah capai Tiang Bendera (gelongsor turun & masuk dunia baru!)
         if (p.reachedFlag) {
             val slideTimer = p.flagSlideTimer + dt
             val floorY = (MarioLevels.ROWS - 2).toFloat() - p.height
@@ -493,7 +483,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     val newlyUnlocked = updatedMaxUnlocked > prevUnlocked
                     val nextDef = MarioLevels.getLevel(nextLevel)
 
-                    // Auto-save kemajuan tahap baharu
                     val autoSave = MarioSaveData(
                         exists = true,
                         levelIndex = nextLevel,
@@ -527,9 +516,9 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                             bestScores = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS)
                         )
                     }
-                    startBgmForCurrentLevel(hurryUp = false)
+                    // Main sekali tema dunia baru sampai habis tanpa loop
+                    playThemeOnceForCurrentLevel()
                 } else {
-                    // Semua 8 Tahap (World 1-1 hingga 2-4) Tamat!
                     stopBgm()
                     saveRunToHistory(cur.playerName, score, "${cur.levelDef.code} (TAMAT)", clearedAll = true)
                     _uiState.update {
@@ -537,7 +526,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                             score = score,
                             isAllCleared = true,
                             bestScores = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS),
-                            statusBanner = "TAHNIAH! SEMUA 8 TAHAP TAMAT!",
+                            statusBanner = "TAHNIAH! SEMUA ${MarioLevels.TOTAL_LEVELS} TAHAP TAMAT!",
                             bannerTimer = 6f
                         )
                     }
@@ -557,11 +546,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // 3. Pemasa Tahap + BGM Mod Cemas (Hurry Up < 60s)
+        // 3. Pemasa Tahap (Tiada lagi trigger BGM hurry-up di tengah permainan)
         val nextTimeLeft = (cur.timeLeft - dt).coerceAtLeast(0f)
-        if (nextTimeLeft < 60f && !bgmHurryActive) {
-            startBgmForCurrentLevel(hurryUp = true)
-        }
         if (nextTimeLeft <= 0f) {
             stopBgm()
             soundEngine.playMarioHurt(sfx, vib)
@@ -576,34 +562,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // Kesan zarah persekitaran halus (Angin Gurun & Salji)
-        if (phys.windAccel != 0f && Random.nextFloat() < 0.24f) {
-            newParticles.add(
-                MarioParticle(
-                    x = cur.cameraX + 18f,
-                    y = 2.5f + Random.nextFloat() * 8.5f,
-                    vx = phys.windAccel * 2.4f,
-                    vy = -0.3f,
-                    colorArgb = 0xAAFFE082,
-                    size = 0.13f,
-                    life = 0.75f,
-                    maxLife = 0.75f
-                )
-            )
-        } else if (cur.levelDef.theme == MarioLevelTheme.SNOW_ICE && Random.nextFloat() < 0.22f) {
-            newParticles.add(
-                MarioParticle(
-                    x = cur.cameraX + Random.nextFloat() * 19f,
-                    y = 0.2f,
-                    vx = -0.9f,
-                    vy = 1.6f,
-                    colorArgb = 0xCCFFFFFF,
-                    size = 0.12f,
-                    life = 1.3f,
-                    maxLife = 1.3f
-                )
-            )
-        }
+        // Kesan zarah persekitaran halus ikut tema dunia
+        spawnAmbientParticles(cur.levelDef.theme, phys, cur.cameraX, newParticles)
 
         // 4. Kawalan & Fizik Klasik + Fizik Khas Dunia
         val justPressedJump = input.jumpHeld && !prevJumpHeld
@@ -652,7 +612,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             if (abs(vx) <= dec * dt) vx = 0f else vx -= (if (vx > 0f) 1f else -1f) * dec * dt
         }
 
-        // Angin Gurun (World 2-1): terasa bila melompat atau berlari, tanpa menolak pemain diam jatuh jurang
+        // Angin Gurun (2-1) & Tarikan Kosmik (3-3)
         if (phys.windAccel != 0f) {
             val windFactor = when {
                 !p.onGround -> 0.85f
@@ -688,7 +648,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         val activeGravity = (if (vy < 0f && input.jumpHeld) GRAVITY_HOLD_JUMP else GRAVITY) * phys.gravityScale
-        val maxFallEff = MAX_FALL_SPEED * (0.85f + 0.15f * phys.gravityScale)
+        val maxFallEff = MAX_FALL_SPEED * (0.78f + 0.22f * phys.gravityScale)
         vy = (vy + activeGravity * dt).coerceAtMost(maxFallEff)
 
         // Gerak & perlanggaran paksi X
@@ -869,7 +829,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 itm = itm.copy(x = ix, y = iy, vx = ivx, vy = ivy)
             }
 
-            // Sentuh Mario -> dapat kuasa!
             val touchesPlayer = p.x + p.width > itm.x && p.x < itm.x + 0.82f &&
                 p.y + p.height > itm.y && p.y < itm.y + 0.85f
             if (touchesPlayer && itm.emergeProgress >= 0.55f) {
@@ -1048,7 +1007,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             enemies[i] = e
         }
 
-        // 9. Semak Garisan Penamat (Tiang Bendera) -> Henti BGM & Buka Tahap Seterusnya!
+        // 9. Semak Garisan Penamat (Tiang Bendera) -> Henti Tema & Buka Tahap Seterusnya!
         if (!p.isDead && p.x + p.width >= cur.levelDef.flagCol + 0.25f) {
             stopBgm()
             val heightRatio = ((MarioLevels.ROWS - 3 - p.y) / 8f).coerceIn(0.15f, 1.0f)
@@ -1135,6 +1094,123 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    private fun spawnAmbientParticles(
+        theme: MarioLevelTheme,
+        phys: MarioLevelPhysics,
+        cameraX: Float,
+        out: MutableList<MarioParticle>
+    ) {
+        when (theme) {
+            MarioLevelTheme.DESERT_PYRAMID -> {
+                if (Random.nextFloat() < 0.24f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + 18f,
+                            y = 2.5f + Random.nextFloat() * 8.5f,
+                            vx = phys.windAccel * 2.4f,
+                            vy = -0.3f,
+                            colorArgb = 0xAAFFE082,
+                            size = 0.13f,
+                            life = 0.75f,
+                            maxLife = 0.75f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.SNOW_ICE -> {
+                if (Random.nextFloat() < 0.22f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 19f,
+                            y = 0.2f,
+                            vx = -0.9f,
+                            vy = 1.6f,
+                            colorArgb = 0xCCFFFFFF,
+                            size = 0.12f,
+                            life = 1.3f,
+                            maxLife = 1.3f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.JUNGLE_NIGHT -> {
+                // Kelip-kelip hutan malam terapung lembut
+                if (Random.nextFloat() < 0.16f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 3.5f + Random.nextFloat() * 7.5f,
+                            vx = Random.nextFloat() * 1.2f - 0.6f,
+                            vy = -0.5f - Random.nextFloat() * 0.6f,
+                            colorArgb = 0xDDCDDC39,
+                            size = 0.13f,
+                            life = 1.2f,
+                            maxLife = 1.2f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.DEEP_OCEAN -> {
+                // Buih udara naik dari dasar laut
+                if (Random.nextFloat() < 0.20f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 12.2f,
+                            vx = Random.nextFloat() * 0.6f - 0.3f,
+                            vy = -2.2f - Random.nextFloat() * 1.2f,
+                            colorArgb = 0xB3B3E5FC,
+                            size = 0.15f,
+                            life = 1.6f,
+                            maxLife = 1.6f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.SPACE_STATION -> {
+                // Zarah kosmik melintas di angkasa
+                if (Random.nextFloat() < 0.18f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + 18.5f,
+                            y = 1.2f + Random.nextFloat() * 10.0f,
+                            vx = phys.windAccel * 2.2f,
+                            vy = 0f,
+                            colorArgb = 0xBB80DEEA,
+                            size = 0.11f,
+                            life = 0.9f,
+                            maxLife = 0.9f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.DRAGON_FORTRESS -> {
+                // Bara api magma naik ke udara
+                if (Random.nextFloat() < 0.22f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 12.5f,
+                            vx = Random.nextFloat() * 1.4f - 0.7f,
+                            vy = -2.4f - Random.nextFloat() * 1.5f,
+                            colorArgb = if (Random.nextBoolean()) 0xDDFF6D00 else 0xDDFFD54F,
+                            size = 0.14f,
+                            life = 1.1f,
+                            maxLife = 1.1f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            else -> Unit
+        }
+    }
+
     private fun getTile(tiles: List<List<TileType>>, row: Int, col: Int): TileType {
         if (row !in tiles.indices) return TileType.EMPTY
         val r = tiles[row]
@@ -1170,6 +1246,10 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             MarioLevelTheme.SNOW_ICE -> 0xFF81D4FA
             MarioLevelTheme.CRYSTAL_CAVERN -> 0xFFAB47BC
             MarioLevelTheme.FINAL_FORTRESS -> 0xFF455A64
+            MarioLevelTheme.JUNGLE_NIGHT -> 0xFF43A047
+            MarioLevelTheme.DEEP_OCEAN -> 0xFF26C6DA
+            MarioLevelTheme.SPACE_STATION -> 0xFF90A4AE
+            MarioLevelTheme.DRAGON_FORTRESS -> 0xFF8D1C1C
         }
         val dirs = listOf(-3.2f to -9.5f, 3.2f to -9.5f, -2.1f to -6.5f, 2.1f to -6.5f)
         for ((vx, vy) in dirs) {
@@ -1201,9 +1281,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val nl = pt.life - dt
             if (nl > 0f) {
                 val grav = when {
-                    pt.textPopup != null -> 0f
+                    pt.noGravity || pt.textPopup != null -> 0f
                     pt.isCoinPop -> 26f
-                    pt.colorArgb == 0xAAFFE082 || pt.colorArgb == 0xCCFFFFFF -> 0f
                     else -> 28f
                 }
                 out.add(
@@ -1228,7 +1307,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 gameType = GameTypes.MARIO,
                 whiteName = playerName,
                 blackName = "World $worldLabel",
-                resultText = if (clearedAll) "Tamat Semua 8 Tahap! • Skor $score" else "Game Over di World $worldLabel • Skor $score",
+                resultText = if (clearedAll) "Tamat Semua ${MarioLevels.TOTAL_LEVELS} Tahap! • Skor $score" else "Game Over di World $worldLabel • Skor $score",
                 totalMoves = score,
                 timestamp = System.currentTimeMillis()
             )
