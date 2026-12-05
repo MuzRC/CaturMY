@@ -35,10 +35,28 @@ data class FighterInput(
     val special: Boolean = false
 )
 
+/**
+ * Sudut sendi rangka badan (dalam darjah, 0 = lurus ke bawah, positif = ke depan arah hadap).
+ * Semua sudut diinterpolasi lembut (lerp) setiap bingkai supaya animasi licin 60fps.
+ */
+data class FighterPose(
+    val torsoLean: Float = 8f,        // Condong badan ke depan (+) atau belakang (-)
+    val hipDrop: Float = 0.04f,       // Rendah kuda-kuda (nisbah tinggi badan)
+    val frontUpperArm: Float = 42f,
+    val frontForearm: Float = 112f,
+    val backUpperArm: Float = -24f,
+    val backForearm: Float = 72f,
+    val frontThigh: Float = 26f,
+    val frontShin: Float = -18f,
+    val backThigh: Float = -26f,
+    val backShin: Float = -16f,
+    val headTilt: Float = 4f
+)
+
 data class FighterState(
     val id: Int,
     val x: Float,
-    val y: Float, // 0f = atas lantai, nilai positif = tinggi di udara
+    val y: Float, // Ketinggian di atas lantai (0f = atas lantai, positif = udara)
     val vx: Float = 0f,
     val vy: Float = 0f,
     val facing: Int = 1, // 1 = kanan, -1 = kiri
@@ -49,7 +67,11 @@ data class FighterState(
     val actionDuration: Float = 0f,
     val hasHitThisAction: Boolean = false,
     val walkPhase: Float = 0f,
+    val idlePhase: Float = 0f,
     val hurtFlash: Float = 0f,
+    val slashAlpha: Float = 0f,
+    val slashIsKick: Boolean = false,
+    val pose: FighterPose = FighterPose(),
     val color: Color
 )
 
@@ -57,21 +79,22 @@ data class EnergyOrb(
     val id: Long,
     val ownerId: Int,
     val x: Float,
-    val y: Float,
+    val y: Float, // Ketinggian dari lantai (sama sistem dengan fighter y)
     val vx: Float,
     val color: Color,
-    val life: Float = 2.0f
+    val life: Float = 2.2f
 )
 
 data class HitSpark(
     val x: Float,
-    val y: Float,
+    val y: Float, // Ketinggian dari lantai
     val vx: Float,
     val vy: Float,
     val color: Color,
     val radius: Float,
     val life: Float,
-    val maxLife: Float
+    val maxLife: Float,
+    val isDust: Boolean = false
 )
 
 data class StickmanUiState(
@@ -89,6 +112,7 @@ data class StickmanUiState(
     val p2RoundsWon: Int = 0,
     val totalHitsLanded: Int = 0,
     val screenShake: Float = 0f,
+    val timeSec: Float = 0f,
     val bannerText: String? = "PUSINGAN 1 • LAWAN!",
     val bannerTimer: Float = 1.4f,
     val isRoundOver: Boolean = false,

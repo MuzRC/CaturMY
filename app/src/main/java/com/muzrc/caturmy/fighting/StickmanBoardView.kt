@@ -1,6 +1,5 @@
 package com.muzrc.caturmy.fighting
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -75,6 +74,9 @@ import com.muzrc.caturmy.ui.theme.DeepSurface
 import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
+import kotlin.math.PI
+import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -90,7 +92,6 @@ fun StickmanGameScreen(
     var showNameDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
-    // Gelung permainan 60fps
     LaunchedEffect(Unit) {
         var lastNanos = 0L
         while (true) {
@@ -122,7 +123,6 @@ fun StickmanGameScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // 1. HUD Atas: Bar Nyawa, Bar Kuasa Khas, Skor Pusingan & Butang Tetapan
             StickmanHudBar(
                 uiState = uiState,
                 p2DisplayName = p2DisplayName,
@@ -131,7 +131,6 @@ fun StickmanGameScreen(
                 onNewMatch = { viewModel.startNewMatch() }
             )
 
-            // 2. Arena Berwarna (ambil ruang paling besar supaya orang lidi besar & gagah di telefon/tab)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -144,12 +143,11 @@ fun StickmanGameScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                // Banner Pusingan / K.O. / Juara di tengah arena
                 uiState.bannerText?.let { banner ->
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
-                            .background(Color(0xBB000000), RoundedCornerShape(12.dp))
+                            .background(Color(0xCC000000), RoundedCornerShape(12.dp))
                             .border(1.5.dp, SpecialGold, RoundedCornerShape(12.dp))
                             .padding(horizontal = 20.dp, vertical = 12.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -173,7 +171,6 @@ fun StickmanGameScreen(
                 }
             }
 
-            // 3. Kawalan Sentuhan Multi-Touch (1P vs Bot atau 2P Kiri-Kanan)
             if (uiState.vsBot) {
                 SinglePlayerControls(
                     specialReady = uiState.p1.energy >= 100f,
@@ -234,7 +231,6 @@ private fun StickmanHudBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        // P1 Status
         FighterHudColumn(
             name = uiState.p1Name,
             hp = uiState.p1.hp,
@@ -247,7 +243,6 @@ private fun StickmanHudBar(
             onClickName = onEditNames
         )
 
-        // Tengah: Pusingan + Ikon Tetapan & Baru
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -281,7 +276,6 @@ private fun StickmanHudBar(
             }
         }
 
-        // P2 / Bot Status
         FighterHudColumn(
             name = p2DisplayName,
             hp = uiState.p2.hp,
@@ -322,9 +316,7 @@ private fun FighterHudColumn(
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.clickable { onClickName() }
         ) {
-            if (!alignRight) {
-                RoundDots(roundsWon = roundsWon, color = color)
-            }
+            if (!alignRight) RoundDots(roundsWon = roundsWon, color = color)
             if (isBot) {
                 Icon(Icons.Default.SmartToy, contentDescription = "Bot", tint = SpecialGold, modifier = Modifier.size(14.dp))
             }
@@ -339,12 +331,9 @@ private fun FighterHudColumn(
             if (!isBot) {
                 Icon(Icons.Default.Edit, contentDescription = "Edit", tint = MutedText, modifier = Modifier.size(11.dp))
             }
-            if (alignRight) {
-                RoundDots(roundsWon = roundsWon, color = color)
-            }
+            if (alignRight) RoundDots(roundsWon = roundsWon, color = color)
         }
 
-        // Bar Nyawa (HP)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -361,7 +350,6 @@ private fun FighterHudColumn(
             )
         }
 
-        // Bar Kuasa Khas (0..100%)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -400,153 +388,216 @@ private fun StickmanArenaCanvas(
 ) {
     Canvas(modifier = modifier) {
         val sx = size.width / StickmanViewModel.WORLD_W
-        val sy = size.height / StickmanViewModel.WORLD_H
-        val u = minOf(sx, sy) // Unit skala berkadaran untuk ketebalan garisan & saiz kepala
+        val floorPx = size.height * 0.84f
 
-        val shakeX = if (uiState.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * uiState.screenShake * u else 0f
-        val shakeY = if (uiState.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * uiState.screenShake * u else 0f
+        // Skala SERAGAM berkadaran untuk watak — tidak lonjong di telefon potret & gagah besar di tab!
+        val fighterHeightPx = minOf(size.height * 0.45f, size.width * 0.43f)
+        val unitY = fighterHeightPx / StickmanViewModel.FIGHTER_HEIGHT
+
+        val shakeX = if (uiState.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * uiState.screenShake * unitY else 0f
+        val shakeY = if (uiState.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * uiState.screenShake * unitY else 0f
 
         withTransform({ translate(left = shakeX, top = shakeY) }) {
-            // 1. Latar Arena Berwarna
-            drawArenaBackground(uiState.arenaTheme, sx, sy)
+            // 1. Latar Arena Berwarna Terperinci
+            drawArenaBackground(uiState.arenaTheme, floorPx)
 
-            // 2. Bayang bawah kedua-dua pejuang di atas lantai
-            val floorPx = StickmanViewModel.FLOOR_Y * sy
-            drawFighterShadow(uiState.p1, sx, sy, floorPx)
-            drawFighterShadow(uiState.p2, sx, sy, floorPx)
+            // 2. Bayang lembut atas lantai
+            drawFighterShadow(uiState.p1, sx, floorPx, fighterHeightPx)
+            drawFighterShadow(uiState.p2, sx, floorPx, fighterHeightPx)
 
-            // 3. Lukis Orang Lidi (tinggi dinamik ~41% arena, garisan tebal & tajam!)
-            drawStickmanFighter(uiState.p1, sx, sy, u)
-            drawStickmanFighter(uiState.p2, sx, sy, u)
+            // 3. Lukis Pejuang Bersendi Realistik (Gaya Shadow Fight)
+            drawMartialFighter(uiState.p1, sx, unitY, floorPx, fighterHeightPx, uiState.timeSec)
+            drawMartialFighter(uiState.p2, sx, unitY, floorPx, fighterHeightPx, uiState.timeSec)
 
-            // 4. Bebola Tenaga Kuasa Khas (bercahaya + aura)
+            // 4. Bebola Tenaga Kuasa Khas
             uiState.orbs.forEach { orb ->
                 val ox = orb.x * sx
-                val oy = orb.y * sy
-                val orbR = 26f * u
-                drawCircle(orb.color.copy(alpha = 0.28f), radius = orbR * 1.9f, center = Offset(ox, oy))
-                drawCircle(orb.color.copy(alpha = 0.65f), radius = orbR * 1.25f, center = Offset(ox, oy))
-                drawCircle(PureWhite, radius = orbR * 0.65f, center = Offset(ox, oy))
+                val oy = floorPx - orb.y * unitY
+                val orbR = fighterHeightPx * 0.11f
+                drawCircle(orb.color.copy(alpha = 0.24f), radius = orbR * 2.1f, center = Offset(ox, oy))
+                drawCircle(orb.color.copy(alpha = 0.62f), radius = orbR * 1.32f, center = Offset(ox, oy))
+                drawCircle(PureWhite, radius = orbR * 0.68f, center = Offset(ox, oy))
             }
 
-            // 5. Zarah Percikan Hentaman & Letupan
+            // 5. Zarah Percikan & Debu Lantai
             uiState.sparks.forEach { sp ->
                 val alpha = (sp.life / sp.maxLife).coerceIn(0f, 1f)
+                val px = sp.x * sx
+                val py = floorPx - sp.y * unitY
+                val r = (sp.radius * unitY).coerceAtLeast(2f)
                 drawCircle(
-                    color = sp.color.copy(alpha = alpha),
-                    radius = (sp.radius * u).coerceAtLeast(2f),
-                    center = Offset(sp.x * sx, sp.y * sy)
+                    color = sp.color.copy(alpha = if (sp.isDust) alpha * 0.45f else alpha),
+                    radius = if (sp.isDust) r * (1.4f - alpha * 0.4f) else r,
+                    center = Offset(px, py)
                 )
             }
         }
     }
 }
 
-private fun DrawScope.drawArenaBackground(theme: ArenaTheme, sx: Float, sy: Float) {
-    val floorY = StickmanViewModel.FLOOR_Y * sy
+private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
     when (theme) {
         ArenaTheme.DOJO -> {
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF2B1055), Color(0xFF7B2CBF), Color(0xFFFF6D00), Color(0xFFFFB703))
+                    colors = listOf(Color(0xFF1A0933), Color(0xFF5A189A), Color(0xFFE85D04), Color(0xFFFFBA08))
                 ),
                 size = Size(size.width, floorY)
             )
-            // Matahari senja besar
-            val sunCenter = Offset(size.width * 0.50f, floorY * 0.56f)
-            val sunR = minOf(size.width, floorY) * 0.24f
-            drawCircle(Color(0x44FFE082), radius = sunR * 1.35f, center = sunCenter)
-            drawCircle(Color(0xFFFFE082), radius = sunR, center = sunCenter)
+            // Matahari senja besar + halo lembut
+            val sunCenter = Offset(size.width * 0.50f, floorY * 0.54f)
+            val sunR = minOf(size.width, floorY) * 0.25f
+            drawCircle(Color(0x28FFE082), radius = sunR * 1.65f, center = sunCenter)
+            drawCircle(Color(0x55FFD54F), radius = sunR * 1.22f, center = sunCenter)
+            drawCircle(Color(0xFFFFF3C4), radius = sunR, center = sunCenter)
 
-            // Siluet gunung & bumbung dojo
-            val hills = Path().apply {
+            // Lapisan gunung jauh
+            val farHills = Path().apply {
                 moveTo(0f, floorY)
-                lineTo(size.width * 0.18f, floorY * 0.72f)
-                lineTo(size.width * 0.38f, floorY * 0.86f)
-                lineTo(size.width * 0.64f, floorY * 0.68f)
-                lineTo(size.width * 0.85f, floorY * 0.82f)
-                lineTo(size.width, floorY * 0.74f)
+                lineTo(size.width * 0.16f, floorY * 0.68f)
+                lineTo(size.width * 0.34f, floorY * 0.80f)
+                lineTo(size.width * 0.62f, floorY * 0.64f)
+                lineTo(size.width * 0.84f, floorY * 0.78f)
+                lineTo(size.width, floorY * 0.68f)
                 lineTo(size.width, floorY)
                 close()
             }
-            drawPath(hills, Color(0xFF2D142C))
+            drawPath(farHills, Color(0xFF3C1642))
 
-            // Lantai kayu dojo
+            // Siluet bumbung Pagoda di sebelah kanan belakang
+            val px = size.width * 0.82f
+            val pw = size.width * 0.14f
+            drawRect(Color(0xFF210B2C), Offset(px - pw * 0.35f, floorY * 0.64f), Size(pw * 0.7f, floorY * 0.36f))
+            val roof1 = Path().apply {
+                moveTo(px - pw * 0.65f, floorY * 0.66f)
+                lineTo(px, floorY * 0.56f)
+                lineTo(px + pw * 0.65f, floorY * 0.66f)
+                close()
+            }
+            drawPath(roof1, Color(0xFF170720))
+
+            // Siluet buluh kiri
+            for (i in 0..2) {
+                val bx = size.width * (0.06f + i * 0.045f)
+                drawLine(Color(0xAA170720), Offset(bx, floorY), Offset(bx - 12f, floorY * 0.18f), strokeWidth = 5f)
+            }
+
+            // Kabus senja nipis di ufuk
             drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF5D3A1A), Color(0xFF2B180A))),
+                brush = Brush.verticalGradient(listOf(Color.Transparent, Color(0x44FFBA08))),
+                topLeft = Offset(0f, floorY * 0.78f),
+                size = Size(size.width, floorY * 0.22f)
+            )
+
+            // Lantai kayu dojo dengan garisan papan perspektif
+            drawRect(
+                brush = Brush.verticalGradient(listOf(Color(0xFF5C3416), Color(0xFF261206))),
                 topLeft = Offset(0f, floorY),
                 size = Size(size.width, size.height - floorY)
             )
-            drawLine(Color(0xFFFFB703), Offset(0f, floorY), Offset(size.width, floorY), strokeWidth = 4f)
+            drawLine(Color(0xFFFFD166), Offset(0f, floorY), Offset(size.width, floorY), strokeWidth = 4f)
+            for (i in 1..8) {
+                val tx = size.width * (i / 9f)
+                val bx = size.width * 0.5f + (tx - size.width * 0.5f) * 1.45f
+                drawLine(Color(0x33000000), Offset(tx, floorY), Offset(bx, size.height), strokeWidth = 2f)
+            }
         }
 
         ArenaTheme.CYBER -> {
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF070B24), Color(0xFF141B4D), Color(0xFF240046))
+                    colors = listOf(Color(0xFF05081A), Color(0xFF101642), Color(0xFF2B0A4E))
                 ),
                 size = Size(size.width, floorY)
             )
-            // Siluet bangunan bandar neon
-            val heights = listOf(0.45f, 0.62f, 0.38f, 0.70f, 0.52f, 0.65f, 0.42f, 0.58f, 0.48f, 0.66f)
+            // Bulan neon belakang
+            drawCircle(
+                Color(0x33FF00AA),
+                radius = minOf(size.width, floorY) * 0.26f,
+                center = Offset(size.width * 0.5f, floorY * 0.45f)
+            )
+            // Siluet bandar + tingkap neon
+            val heights = listOf(0.42f, 0.62f, 0.36f, 0.70f, 0.50f, 0.66f, 0.44f, 0.58f, 0.46f, 0.64f)
             val bw = size.width / heights.size
             heights.forEachIndexed { idx, h ->
-                val top = floorY * (1f - h * 0.55f)
-                drawRect(
-                    color = Color(0xFF101538),
-                    topLeft = Offset(idx * bw + 4f, top),
-                    size = Size(bw - 8f, floorY - top)
-                )
-                drawLine(
-                    color = Color(0x5500E5FF),
-                    start = Offset(idx * bw + 4f, top),
-                    end = Offset((idx + 1) * bw - 4f, top),
-                    strokeWidth = 2.5f
-                )
+                val top = floorY * (1f - h * 0.58f)
+                val left = idx * bw + 3f
+                val w = bw - 6f
+                drawRect(Color(0xFF0D1230), Offset(left, top), Size(w, floorY - top))
+                drawLine(Color(0x8800E5FF), Offset(left, top), Offset(left + w, top), strokeWidth = 2.5f)
+                var wy = top + 14f
+                while (wy < floorY - 14f) {
+                    drawLine(
+                        color = if ((idx + wy.toInt()) % 2 == 0) Color(0x4400E5FF) else Color(0x44FF2E93),
+                        start = Offset(left + 5f, wy),
+                        end = Offset(left + w - 5f, wy),
+                        strokeWidth = 3f
+                    )
+                    wy += 16f
+                }
             }
-            // Lantai grid neon
+            // Lantai grid neon perspektif
             drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF1A0933), Color(0xFF090414))),
+                brush = Brush.verticalGradient(listOf(Color(0xFF1D0738), Color(0xFF070210))),
                 topLeft = Offset(0f, floorY),
                 size = Size(size.width, size.height - floorY)
             )
             drawLine(Color(0xFF00E5FF), Offset(0f, floorY), Offset(size.width, floorY), strokeWidth = 4f)
             for (i in 1..9) {
-                val gx = size.width * (i / 10f)
-                drawLine(Color(0x44FF00AA), Offset(gx, floorY), Offset(gx, size.height), strokeWidth = 2f)
+                val tx = size.width * (i / 10f)
+                val bx = size.width * 0.5f + (tx - size.width * 0.5f) * 1.6f
+                drawLine(Color(0x55FF00AA), Offset(tx, floorY), Offset(bx, size.height), strokeWidth = 2f)
             }
         }
 
         ArenaTheme.MOUNTAIN -> {
             drawRect(
                 brush = Brush.verticalGradient(
-                    colors = listOf(Color(0xFF1565C0), Color(0xFF42A5F5), Color(0xFF90CAF9))
+                    colors = listOf(Color(0xFF0D47A1), Color(0xFF2196F3), Color(0xFF90CAF9))
                 ),
                 size = Size(size.width, floorY)
             )
-            // Awan putih lembut
-            drawCircle(Color(0xCCFFFFFF), radius = 26f * sy, center = Offset(size.width * 0.22f, floorY * 0.26f))
-            drawCircle(Color(0xCCFFFFFF), radius = 34f * sy, center = Offset(size.width * 0.26f, floorY * 0.24f))
-            drawCircle(Color(0xCCFFFFFF), radius = 24f * sy, center = Offset(size.width * 0.76f, floorY * 0.22f))
-            drawCircle(Color(0xCCFFFFFF), radius = 30f * sy, center = Offset(size.width * 0.80f, floorY * 0.21f))
+            // Awan berlapis
+            drawCircle(Color(0xCCFFFFFF), radius = size.width * 0.06f, center = Offset(size.width * 0.20f, floorY * 0.25f))
+            drawCircle(Color(0xDDFFFFFF), radius = size.width * 0.08f, center = Offset(size.width * 0.26f, floorY * 0.23f))
+            drawCircle(Color(0xCCFFFFFF), radius = size.width * 0.06f, center = Offset(size.width * 0.74f, floorY * 0.22f))
+            drawCircle(Color(0xDDFFFFFF), radius = size.width * 0.075f, center = Offset(size.width * 0.80f, floorY * 0.20f))
 
-            // Gunung belakang & salji puncak
+            // Gunung puncak bersalji
+            val peak1 = Offset(size.width * 0.28f, floorY * 0.30f)
             val m1 = Path().apply {
-                moveTo(0f, floorY)
-                lineTo(size.width * 0.28f, floorY * 0.34f)
-                lineTo(size.width * 0.56f, floorY)
+                moveTo(-size.width * 0.05f, floorY)
+                lineTo(peak1.x, peak1.y)
+                lineTo(size.width * 0.58f, floorY)
                 close()
             }
+            val snow1 = Path().apply {
+                moveTo(peak1.x, peak1.y)
+                lineTo(peak1.x - size.width * 0.09f, floorY * 0.48f)
+                lineTo(peak1.x, floorY * 0.44f)
+                lineTo(peak1.x + size.width * 0.09f, floorY * 0.48f)
+                close()
+            }
+            val peak2 = Offset(size.width * 0.74f, floorY * 0.24f)
             val m2 = Path().apply {
-                moveTo(size.width * 0.42f, floorY)
-                lineTo(size.width * 0.74f, floorY * 0.26f)
-                lineTo(size.width, floorY)
+                moveTo(size.width * 0.40f, floorY)
+                lineTo(peak2.x, peak2.y)
+                lineTo(size.width * 1.05f, floorY)
                 close()
             }
-            drawPath(m1, Color(0xFF37474F))
-            drawPath(m2, Color(0xFF263238))
+            val snow2 = Path().apply {
+                moveTo(peak2.x, peak2.y)
+                lineTo(peak2.x - size.width * 0.10f, floorY * 0.44f)
+                lineTo(peak2.x, floorY * 0.40f)
+                lineTo(peak2.x + size.width * 0.10f, floorY * 0.44f)
+                close()
+            }
+            drawPath(m1, Color(0xFF455A64))
+            drawPath(snow1, Color(0xFFE3F2FD))
+            drawPath(m2, Color(0xFF37474F))
+            drawPath(snow2, Color(0xFFFFFFFF))
 
-            // Lantai rumput & batu
+            // Lantai tebing rumput & batu
             drawRect(
                 brush = Brush.verticalGradient(listOf(Color(0xFF2E7D32), Color(0xFF1B5E20))),
                 topLeft = Offset(0f, floorY),
@@ -557,149 +608,284 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, sx: Float, sy: Floa
     }
 }
 
-private fun DrawScope.drawFighterShadow(f: FighterState, sx: Float, sy: Float, floorPx: Float) {
-    val scale = (1f - (f.y / 320f)).coerceIn(0.45f, 1f)
-    val shadowW = 92f * sx * scale
-    val shadowH = 16f * sy * scale
+private fun DrawScope.drawFighterShadow(f: FighterState, sx: Float, floorPx: Float, fighterH: Float) {
+    val scale = (1f - (f.y / 340f)).coerceIn(0.40f, 1f)
+    val shadowW = fighterH * 0.46f * scale
+    val shadowH = fighterH * 0.075f * scale
+    val cx = f.x * sx
     drawOval(
         color = Color(0x66000000),
-        topLeft = Offset(f.x * sx - shadowW / 2f, floorPx - shadowH / 2f),
+        topLeft = Offset(cx - shadowW / 2f, floorPx - shadowH / 2f),
         size = Size(shadowW, shadowH)
     )
 }
 
-private fun DrawScope.drawStickmanFighter(f: FighterState, sx: Float, sy: Float, u: Float) {
-    val H = StickmanViewModel.FIGHTER_HEIGHT
+/**
+ * Lukis watak pahlawan siluet seni bela diri bersendi penuh (bahu, siku, lengan, penumbuk,
+ * badan berotot tirus, paha, lutut, betis, tapak kaki, mata bercahaya & headband berkibar).
+ */
+private fun DrawScope.drawMartialFighter(
+    f: FighterState,
+    sx: Float,
+    unitY: Float,
+    floorPx: Float,
+    H: Float,
+    timeSec: Float
+) {
     val dir = f.facing.toFloat()
+    val pose = f.pose
+
     val baseX = f.x * sx
-    val baseY = (StickmanViewModel.FLOOR_Y - f.y) * sy
+    val baseY = floorPx - f.y * unitY
 
-    // Ketebalan garisan dinamik ikut saiz skrin (tebal & jelas di tab besar!)
-    val strokeW = (11.5f * u).coerceAtLeast(4.5f)
-    val headR = 23f * u
-    val drawColor = if (f.hurtFlash > 0f) PureWhite else f.color
+    // Nisbah anatomi realistik berdasarkan tinggi badan seragam H
+    val thighLen = H * 0.245f
+    val shinLen = H * 0.235f
+    val torsoLen = H * 0.305f
+    val upperArmLen = H * 0.175f
+    val forearmLen = H * 0.175f
+    val headR = H * 0.088f
 
-    // Aura bercahaya bila Bar Kuasa Khas penuh (100%)
+    // Warna siluet gelap berbingkai cahaya warna pejuang (gaya Shadow Fight moden!)
+    val accent = if (f.hurtFlash > 0f) PureWhite else f.color
+    val bodyDark = if (f.hurtFlash > 0f) Color(0xFFE0F7FA) else Color(0xFF141824)
+    val backDark = if (f.hurtFlash > 0f) Color(0xFFB2EBF2) else Color(0xFF0C0F18)
+    val rimColor = accent.copy(alpha = 0.92f)
+
+    // Aura emas menyala bila Bar Kuasa Khas penuh (100%)
     if (f.energy >= 100f && f.action != FighterAction.KO) {
+        val pulse = 1f + sin(timeSec * 8f) * 0.08f
         drawCircle(
-            color = SpecialGold.copy(alpha = 0.22f),
-            radius = H * 0.45f * sy,
-            center = Offset(baseX, baseY - H * 0.50f * sy)
+            brush = Brush.radialGradient(
+                colors = listOf(SpecialGold.copy(alpha = 0.34f), Color.Transparent),
+                center = Offset(baseX, baseY - H * 0.50f),
+                radius = H * 0.52f * pulse
+            ),
+            radius = H * 0.52f * pulse,
+            center = Offset(baseX, baseY - H * 0.50f)
         )
     }
 
-    // Jika K.O. — terbaring atas lantai
-    if (f.action == FighterAction.KO) {
-        val ly = baseY - 16f * sy
-        val headCenter = Offset(baseX - dir * 78f * sx, ly - 8f * sy)
-        val hip = Offset(baseX + dir * 24f * sx, ly)
-        val foot = Offset(baseX + dir * 92f * sx, ly + 4f * sy)
-        drawLine(drawColor, headCenter, hip, strokeWidth = strokeW, cap = StrokeCap.Round)
-        drawLine(drawColor, hip, foot, strokeWidth = strokeW, cap = StrokeCap.Round)
-        drawCircle(drawColor, radius = headR, center = headCenter, style = Stroke(width = strokeW * 0.85f))
-        return
+    fun jointFrom(origin: Offset, length: Float, degFromDown: Float): Offset {
+        val rad = degFromDown * (PI / 180.0)
+        return Offset(
+            origin.x + (sin(rad) * length * dir).toFloat(),
+            origin.y + (cos(rad) * length).toFloat()
+        )
     }
 
-    // Kira kedudukan sendi badan mengikut aksi semasa
-    val hipY = baseY - H * 0.43f * sy
-    val shoulderY = baseY - H * 0.77f * sy
-    val headY = shoulderY - headR * 1.25f
-
-    val leanX = when (f.action) {
-        FighterAction.PUNCH -> dir * 18f * sx
-        FighterAction.KICK -> -dir * 16f * sx
-        FighterAction.SPECIAL -> dir * 24f * sx
-        FighterAction.HURT -> -dir * 26f * sx
-        FighterAction.BLOCK -> -dir * 10f * sx
-        else -> 0f
-    }
-
+    // Kedudukan pinggul (berdasarkan tinggi kaki & kuda-kuda)
+    val hipY = baseY - (thighLen + shinLen) * (1f - pose.hipDrop).coerceIn(0.45f, 1.0f)
     val hip = Offset(baseX, hipY)
-    val shoulder = Offset(baseX + leanX, shoulderY)
-    val headCenter = Offset(shoulder.x + leanX * 0.25f, headY)
 
-    // Kaki (animasi jalan / lompat / tendang)
-    val stride = if (f.action == FighterAction.WALK) sin(f.walkPhase) * 34f * sx else 0f
-    val leftFoot: Offset
-    val rightFoot: Offset
-    when (f.action) {
-        FighterAction.KICK -> {
-            leftFoot = Offset(baseX - dir * 28f * sx, baseY)
-            rightFoot = Offset(baseX + dir * 118f * sx, hipY - 14f * sy)
-        }
-        FighterAction.JUMP -> {
-            leftFoot = Offset(baseX - 24f * sx, baseY - 24f * sy)
-            rightFoot = Offset(baseX + 26f * sx, baseY - 36f * sy)
-        }
-        else -> {
-            leftFoot = Offset(baseX - 26f * sx - stride, baseY)
-            rightFoot = Offset(baseX + 26f * sx + stride, baseY)
-        }
-    }
+    // Bahu & kepala berdasarkan sudut condong badan
+    val leanRad = pose.torsoLean * (PI / 180.0)
+    val shoulder = Offset(
+        hip.x + (sin(leanRad) * torsoLen * dir).toFloat(),
+        hip.y - (cos(leanRad) * torsoLen).toFloat()
+    )
+    val neck = Offset(
+        shoulder.x + (sin(leanRad) * headR * 0.45f * dir).toFloat(),
+        shoulder.y - (cos(leanRad) * headR * 0.45f).toFloat()
+    )
+    val headRad = (pose.torsoLean + pose.headTilt) * (PI / 180.0)
+    val headCenter = Offset(
+        neck.x + (sin(headRad) * headR * 1.05f * dir).toFloat(),
+        neck.y - (cos(headRad) * headR * 1.05f).toFloat()
+    )
 
-    // Tangan (tumbuk / tepis / kuasa khas / bersedia)
-    val backHand: Offset
-    val frontHand: Offset
-    when (f.action) {
-        FighterAction.PUNCH -> {
-            backHand = Offset(shoulder.x - dir * 26f * sx, shoulder.y + 26f * sy)
-            frontHand = Offset(shoulder.x + dir * 106f * sx, shoulder.y + 4f * sy)
-        }
-        FighterAction.SPECIAL -> {
-            backHand = Offset(shoulder.x + dir * 68f * sx, shoulder.y - 6f * sy)
-            frontHand = Offset(shoulder.x + dir * 74f * sx, shoulder.y + 14f * sy)
-        }
-        FighterAction.BLOCK -> {
-            backHand = Offset(shoulder.x + dir * 26f * sx, shoulder.y - 10f * sy)
-            frontHand = Offset(shoulder.x + dir * 32f * sx, shoulder.y + 18f * sy)
-        }
-        FighterAction.HURT -> {
-            backHand = Offset(shoulder.x - dir * 36f * sx, shoulder.y - 14f * sy)
-            frontHand = Offset(shoulder.x + dir * 24f * sx, shoulder.y - 18f * sy)
-        }
-        else -> {
-            backHand = Offset(shoulder.x - dir * 24f * sx, shoulder.y + 34f * sy)
-            frontHand = Offset(shoulder.x + dir * 36f * sx, shoulder.y + 16f * sy)
-        }
-    }
+    // Sendi Kaki Belakang & Kaki Depan
+    val backKnee = jointFrom(hip, thighLen, pose.backThigh)
+    val backFoot = jointFrom(backKnee, shinLen, pose.backShin)
+    val frontKnee = jointFrom(hip, thighLen, pose.frontThigh)
+    val frontFoot = jointFrom(frontKnee, shinLen, pose.frontShin)
 
-    // Garisan luar gelap nipis supaya watak sentiasa menonjol atas semua warna latar
-    val outlineW = strokeW + 4f
-    val outlineColor = Color(0xAA000000)
+    // Sendi Tangan Belakang & Tangan Depan
+    val backElbow = jointFrom(shoulder, upperArmLen, pose.backUpperArm)
+    val backHand = jointFrom(backElbow, forearmLen, pose.backForearm)
+    val frontElbow = jointFrom(shoulder, upperArmLen, pose.frontUpperArm)
+    val frontHand = jointFrom(frontElbow, forearmLen, pose.frontForearm)
 
-    fun drawLimb(a: Offset, b: Offset) {
-        drawLine(outlineColor, a, b, strokeWidth = outlineW, cap = StrokeCap.Round)
-        drawLine(drawColor, a, b, strokeWidth = strokeW, cap = StrokeCap.Round)
-    }
+    // 1. Lapisan belakang: tangan belakang & kaki belakang (tona sedikit gelap untuk kedalaman 3D)
+    drawTaperedSegment(shoulder, backElbow, H * 0.044f, H * 0.036f, backDark, rimColor.copy(alpha = 0.55f))
+    drawTaperedSegment(backElbow, backHand, H * 0.036f, H * 0.028f, backDark, rimColor.copy(alpha = 0.55f))
+    drawCircle(accent.copy(alpha = 0.7f), radius = H * 0.030f, center = backHand)
 
-    // Kaki, Badan & Tangan
-    drawLimb(hip, leftFoot)
-    drawLimb(hip, rightFoot)
-    drawLimb(hip, shoulder)
-    drawLimb(shoulder, backHand)
-    drawLimb(shoulder, frontHand)
+    drawTaperedSegment(hip, backKnee, H * 0.058f, H * 0.044f, backDark, rimColor.copy(alpha = 0.55f))
+    drawTaperedSegment(backKnee, backFoot, H * 0.043f, H * 0.030f, backDark, rimColor.copy(alpha = 0.55f))
 
-    // Kepala pejuang + jalur ikat kepala (headband)
-    drawCircle(outlineColor, radius = headR + 2f, center = headCenter)
-    drawCircle(Color(0xFF101010), radius = headR * 0.88f, center = headCenter)
-    drawCircle(drawColor, radius = headR, center = headCenter, style = Stroke(width = strokeW * 0.80f))
+    // 2. Badan pahlawan berotot tirus (dada bidang -> pinggang kemas)
+    drawTaperedSegment(shoulder, hip, H * 0.072f, H * 0.050f, bodyDark, rimColor)
 
-    // Tali headband berkibar ke belakang
-    val bandStart = Offset(headCenter.x - dir * headR * 0.85f, headCenter.y - headR * 0.25f)
-    val bandEnd = Offset(bandStart.x - dir * 26f * sx, bandStart.y + 10f * sy)
-    drawLine(SpecialGold, bandStart, bandEnd, strokeWidth = (strokeW * 0.45f).coerceAtLeast(2.5f), cap = StrokeCap.Round)
+    // Tali pinggang seni bela diri + hujung berkibar
+    val beltWave = sin(timeSec * 9f + f.id) * H * 0.03f
+    drawLine(
+        color = accent,
+        start = Offset(hip.x - dir * H * 0.055f, hip.y - H * 0.02f),
+        end = Offset(hip.x + dir * H * 0.055f, hip.y - H * 0.02f),
+        strokeWidth = (H * 0.030f).coerceAtLeast(3f),
+        cap = StrokeCap.Round
+    )
+    drawLine(
+        color = accent,
+        start = Offset(hip.x - dir * H * 0.04f, hip.y - H * 0.01f),
+        end = Offset(hip.x - dir * H * 0.13f, hip.y + H * 0.09f + beltWave),
+        strokeWidth = (H * 0.022f).coerceAtLeast(2.2f),
+        cap = StrokeCap.Round
+    )
 
-    // Efek perisai cahaya bila sedang Tepis (Block)
-    if (f.action == FighterAction.BLOCK) {
-        val shieldX = shoulder.x + dir * 48f * sx
+    // 3. Kaki depan
+    drawTaperedSegment(hip, frontKnee, H * 0.060f, H * 0.045f, bodyDark, rimColor)
+    drawTaperedSegment(frontKnee, frontFoot, H * 0.044f, H * 0.031f, bodyDark, rimColor)
+    // Balutan buku lali bercahaya
+    drawCircle(accent, radius = H * 0.028f, center = frontFoot)
+
+    // 4. Kepala + Headband berkibar (2 segmen beralun) + Mata Bercahaya Tajam
+    drawCircle(bodyDark, radius = headR, center = headCenter)
+    drawCircle(rimColor, radius = headR, center = headCenter, style = Stroke(width = (H * 0.016f).coerceAtLeast(2f)))
+
+    // Headband di dahi
+    val bandY = headCenter.y - headR * 0.25f
+    drawLine(
+        color = accent,
+        start = Offset(headCenter.x - headR * 0.92f, bandY),
+        end = Offset(headCenter.x + headR * 0.92f, bandY),
+        strokeWidth = (headR * 0.34f).coerceAtLeast(3f),
+        cap = StrokeCap.Round
+    )
+    // Ekor headband berkibar dinamik
+    val wave1 = sin(timeSec * 12f + f.id) * headR * 0.45f
+    val wave2 = cos(timeSec * 11f + f.id) * headR * 0.60f
+    val tailStart = Offset(headCenter.x - dir * headR * 0.88f, bandY)
+    val tailMid = Offset(tailStart.x - dir * headR * 1.15f, tailStart.y + headR * 0.25f + wave1)
+    val tailEnd = Offset(tailMid.x - dir * headR * 1.10f, tailMid.y + headR * 0.35f + wave2)
+    drawLine(accent, tailStart, tailMid, strokeWidth = (headR * 0.24f).coerceAtLeast(2.5f), cap = StrokeCap.Round)
+    drawLine(accent.copy(alpha = 0.8f), tailMid, tailEnd, strokeWidth = (headR * 0.16f).coerceAtLeast(2f), cap = StrokeCap.Round)
+
+    // Mata bercahaya tajam menghadap lawan
+    if (f.action != FighterAction.KO) {
+        val eyeCenter = Offset(headCenter.x + dir * headR * 0.44f, headCenter.y - headR * 0.04f)
         drawLine(
-            color = Color(0xCCFFFFFF),
-            start = Offset(shieldX, headY),
-            end = Offset(shieldX, baseY - 12f * sy),
-            strokeWidth = (strokeW * 0.7f).coerceAtLeast(3.5f),
+            color = SpecialGold,
+            start = Offset(eyeCenter.x - dir * headR * 0.22f, eyeCenter.y - headR * 0.08f),
+            end = Offset(eyeCenter.x + dir * headR * 0.24f, eyeCenter.y + headR * 0.05f),
+            strokeWidth = (headR * 0.20f).coerceAtLeast(2f),
             cap = StrokeCap.Round
         )
     }
+
+    // 5. Tangan depan + Sarung Tangan / Penumbuk Bercahaya
+    drawTaperedSegment(shoulder, frontElbow, H * 0.046f, H * 0.038f, bodyDark, rimColor)
+    drawTaperedSegment(frontElbow, frontHand, H * 0.038f, H * 0.030f, bodyDark, rimColor)
+    drawCircle(accent, radius = H * 0.036f, center = frontHand)
+    drawCircle(PureWhite.copy(alpha = 0.65f), radius = H * 0.016f, center = frontHand)
+
+    // 6. Efek Libasan Cahaya (Motion Slash Arc) semasa Tumbuk / Tendang
+    if (f.slashAlpha > 0.05f) {
+        val a = f.slashAlpha.coerceIn(0f, 1f)
+        if (f.slashIsKick) {
+            val slashPath = Path().apply {
+                moveTo(hip.x + dir * H * 0.12f, hip.y + H * 0.18f)
+                quadraticTo(
+                    frontFoot.x + dir * H * 0.14f,
+                    frontFoot.y + H * 0.05f,
+                    frontFoot.x - dir * H * 0.04f,
+                    frontFoot.y - H * 0.16f
+                )
+            }
+            drawPath(
+                slashPath,
+                color = accent.copy(alpha = a * 0.72f),
+                style = Stroke(width = (H * 0.055f).coerceAtLeast(4f), cap = StrokeCap.Round)
+            )
+            drawPath(
+                slashPath,
+                color = PureWhite.copy(alpha = a * 0.85f),
+                style = Stroke(width = (H * 0.020f).coerceAtLeast(2f), cap = StrokeCap.Round)
+            )
+        } else {
+            val punchTrailStart = Offset(frontHand.x - dir * H * 0.24f, frontHand.y)
+            drawLine(
+                color = accent.copy(alpha = a * 0.70f),
+                start = punchTrailStart,
+                end = frontHand,
+                strokeWidth = (H * 0.050f).coerceAtLeast(4f),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = PureWhite.copy(alpha = a * 0.85f),
+                start = punchTrailStart,
+                end = frontHand,
+                strokeWidth = (H * 0.018f).coerceAtLeast(2f),
+                cap = StrokeCap.Round
+            )
+        }
+    }
+
+    // 7. Efek Perisai Tenaga Melengkung semasa Tepis (Block)
+    if (f.action == FighterAction.BLOCK) {
+        val shieldX = shoulder.x + dir * H * 0.24f
+        val shieldTop = headCenter.y - headR * 0.6f
+        val shieldBottom = baseY - H * 0.08f
+        val shieldPath = Path().apply {
+            moveTo(shieldX - dir * H * 0.05f, shieldTop)
+            quadraticTo(
+                shieldX + dir * H * 0.10f,
+                (shieldTop + shieldBottom) / 2f,
+                shieldX - dir * H * 0.05f,
+                shieldBottom
+            )
+        }
+        drawPath(
+            shieldPath,
+            color = accent.copy(alpha = 0.45f),
+            style = Stroke(width = (H * 0.055f).coerceAtLeast(6f), cap = StrokeCap.Round)
+        )
+        drawPath(
+            shieldPath,
+            color = PureWhite.copy(alpha = 0.90f),
+            style = Stroke(width = (H * 0.018f).coerceAtLeast(2.5f), cap = StrokeCap.Round)
+        )
+    }
+}
+
+/**
+ * Lukis segmen anggota badan berotot tirus (dari radius startR ke endR) siap garisan tepi bercahaya.
+ */
+private fun DrawScope.drawTaperedSegment(
+    a: Offset,
+    b: Offset,
+    startR: Float,
+    endR: Float,
+    fillColor: Color,
+    rimColor: Color
+) {
+    val dx = b.x - a.x
+    val dy = b.y - a.y
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(0.01f)
+    val nx = -dy / dist
+    val ny = dx / dist
+
+    val p1 = Offset(a.x + nx * startR, a.y + ny * startR)
+    val p2 = Offset(b.x + nx * endR, b.y + ny * endR)
+    val p3 = Offset(b.x - nx * endR, b.y - ny * endR)
+    val p4 = Offset(a.x - nx * startR, a.y - ny * startR)
+
+    val poly = Path().apply {
+        moveTo(p1.x, p1.y)
+        lineTo(p2.x, p2.y)
+        lineTo(p3.x, p3.y)
+        lineTo(p4.x, p4.y)
+        close()
+    }
+
+    drawPath(poly, fillColor)
+    drawCircle(fillColor, radius = startR, center = a)
+    drawCircle(fillColor, radius = endR, center = b)
+
+    val rimW = (startR * 0.28f).coerceAtLeast(1.8f)
+    drawLine(rimColor, p1, p2, strokeWidth = rimW, cap = StrokeCap.Round)
+    drawLine(rimColor.copy(alpha = 0.45f), p4, p3, strokeWidth = rimW * 0.7f, cap = StrokeCap.Round)
 }
 
 @Composable
@@ -708,70 +894,100 @@ private fun SinglePlayerControls(
     isWide: Boolean,
     onInput: ((FighterInput) -> FighterInput) -> Unit
 ) {
-    val btnHeight = if (isWide) 54.dp else 48.dp
+    val btnH = if (isWide) 48.dp else 44.dp
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(CardSurface, RoundedCornerShape(12.dp))
             .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Kiri: Gerak & Lompat
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            HoldIconButton(
-                icon = Icons.Default.ArrowBack,
-                contentDesc = "Kiri",
-                accent = PureWhite,
-                size = btnHeight,
-                onHold = { pressed -> onInput { it.copy(left = pressed) } }
-            )
-            HoldIconButton(
+        // Kiri: Pad Arah 2 Baris Kemas (Atas: Lompat, Bawah: Kiri & Kanan)
+        Column(
+            modifier = Modifier.weight(0.95f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            HoldActionButton(
                 icon = Icons.Default.ArrowUpward,
-                contentDesc = "Lompat",
+                label = "Lompat",
                 accent = P1Cyan,
-                size = btnHeight,
+                height = btnH,
+                modifier = Modifier.fillMaxWidth(),
                 onHold = { pressed -> onInput { it.copy(jump = pressed) } }
             )
-            HoldIconButton(
-                icon = Icons.Default.ArrowForward,
-                contentDesc = "Kanan",
-                accent = PureWhite,
-                size = btnHeight,
-                onHold = { pressed -> onInput { it.copy(right = pressed) } }
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HoldActionButton(
+                    icon = Icons.Default.ArrowBack,
+                    label = null,
+                    accent = PureWhite,
+                    height = btnH,
+                    modifier = Modifier.weight(1f),
+                    onHold = { pressed -> onInput { it.copy(left = pressed) } }
+                )
+                HoldActionButton(
+                    icon = Icons.Default.ArrowForward,
+                    label = null,
+                    accent = PureWhite,
+                    height = btnH,
+                    modifier = Modifier.weight(1f),
+                    onHold = { pressed -> onInput { it.copy(right = pressed) } }
+                )
+            }
         }
 
-        // Kanan: Tepis, Tumbuk, Tendang, Kuasa Khas
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            HoldIconButton(
-                icon = Icons.Default.Shield,
-                contentDesc = "Tepis",
-                accent = Color(0xFFB0BEC5),
-                size = btnHeight,
-                onHold = { pressed -> onInput { it.copy(block = pressed) } }
-            )
-            HoldTextButton(
-                label = "Tumbuk",
-                accent = P1Cyan,
-                height = btnHeight,
-                onHold = { pressed -> onInput { it.copy(punch = pressed) } }
-            )
-            HoldTextButton(
-                label = "Tendang",
-                accent = Color(0xFFFF7043),
-                height = btnHeight,
-                onHold = { pressed -> onInput { it.copy(kick = pressed) } }
-            )
-            HoldIconButton(
-                icon = Icons.Default.Bolt,
-                contentDesc = "Kuasa Khas",
-                accent = if (specialReady) SpecialGold else BorderGray,
-                filled = specialReady,
-                size = btnHeight,
-                onHold = { pressed -> onInput { it.copy(special = pressed) } }
-            )
+        // Kanan: Pad Aksi 2x2 Kemas (Tiada butang terpotong!)
+        Column(
+            modifier = Modifier.weight(1.15f),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HoldActionButton(
+                    icon = Icons.Default.Shield,
+                    label = "Tepis",
+                    accent = Color(0xFFB0BEC5),
+                    height = btnH,
+                    modifier = Modifier.weight(1f),
+                    onHold = { pressed -> onInput { it.copy(block = pressed) } }
+                )
+                HoldActionButton(
+                    icon = Icons.Default.Bolt,
+                    label = "Kuasa",
+                    accent = if (specialReady) SpecialGold else BorderGray,
+                    filled = specialReady,
+                    height = btnH,
+                    modifier = Modifier.weight(1f),
+                    onHold = { pressed -> onInput { it.copy(special = pressed) } }
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                HoldActionButton(
+                    icon = null,
+                    label = "Tumbuk",
+                    accent = P1Cyan,
+                    height = btnH,
+                    modifier = Modifier.weight(1f),
+                    onHold = { pressed -> onInput { it.copy(punch = pressed) } }
+                )
+                HoldActionButton(
+                    icon = null,
+                    label = "Tendang",
+                    accent = Color(0xFFFF7043),
+                    height = btnH,
+                    modifier = Modifier.weight(1f),
+                    onHold = { pressed -> onInput { it.copy(kick = pressed) } }
+                )
+            }
         }
     }
 }
@@ -791,10 +1007,9 @@ private fun TwoPlayerControls(
             .background(CardSurface, RoundedCornerShape(12.dp))
             .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Panel Kiri: Pemain 1 (Biru)
         CompactFighterPad(
             accent = P1Cyan,
             specialReady = p1SpecialReady,
@@ -810,7 +1025,6 @@ private fun TwoPlayerControls(
                 .background(BorderGray)
         )
 
-        // Panel Kanan: Pemain 2 (Merah)
         CompactFighterPad(
             accent = P2Red,
             specialReady = p2SpecialReady,
@@ -830,63 +1044,63 @@ private fun CompactFighterPad(
     onInput: ((FighterInput) -> FighterInput) -> Unit
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        // Baris 1: Kiri, Lompat, Kanan
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            HoldIconButton(
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HoldActionButton(
                 icon = Icons.Default.ArrowBack,
-                contentDesc = "Kiri",
+                label = null,
                 accent = PureWhite,
-                size = btnHeight,
+                height = btnHeight,
                 modifier = Modifier.weight(1f),
                 onHold = { p -> onInput { it.copy(left = p) } }
             )
-            HoldIconButton(
+            HoldActionButton(
                 icon = Icons.Default.ArrowUpward,
-                contentDesc = "Lompat",
+                label = null,
                 accent = accent,
-                size = btnHeight,
+                height = btnHeight,
                 modifier = Modifier.weight(1f),
                 onHold = { p -> onInput { it.copy(jump = p) } }
             )
-            HoldIconButton(
+            HoldActionButton(
                 icon = Icons.Default.ArrowForward,
-                contentDesc = "Kanan",
+                label = null,
                 accent = PureWhite,
-                size = btnHeight,
+                height = btnHeight,
                 modifier = Modifier.weight(1f),
                 onHold = { p -> onInput { it.copy(right = p) } }
             )
         }
-        // Baris 2: Tumbuk, Tendang, Tepis, Kuasa Khas
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-            HoldTextButton(
+        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            HoldActionButton(
+                icon = null,
                 label = "T",
                 accent = accent,
                 height = btnHeight,
                 modifier = Modifier.weight(1f),
                 onHold = { p -> onInput { it.copy(punch = p) } }
             )
-            HoldTextButton(
+            HoldActionButton(
+                icon = null,
                 label = "K",
                 accent = Color(0xFFFF7043),
                 height = btnHeight,
                 modifier = Modifier.weight(1f),
                 onHold = { p -> onInput { it.copy(kick = p) } }
             )
-            HoldIconButton(
+            HoldActionButton(
                 icon = Icons.Default.Shield,
-                contentDesc = "Tepis",
+                label = null,
                 accent = Color(0xFFB0BEC5),
-                size = btnHeight,
+                height = btnHeight,
                 modifier = Modifier.weight(1f),
                 onHold = { p -> onInput { it.copy(block = p) } }
             )
-            HoldIconButton(
+            HoldActionButton(
                 icon = Icons.Default.Bolt,
-                contentDesc = "Kuasa Khas",
+                label = null,
                 accent = if (specialReady) SpecialGold else BorderGray,
                 filled = specialReady,
-                size = btnHeight,
+                height = btnHeight,
                 modifier = Modifier.weight(1f),
                 onHold = { p -> onInput { it.copy(special = p) } }
             )
@@ -895,27 +1109,24 @@ private fun CompactFighterPad(
 }
 
 @Composable
-private fun HoldIconButton(
-    icon: ImageVector,
-    contentDesc: String,
+private fun HoldActionButton(
+    icon: ImageVector?,
+    label: String?,
     accent: Color,
-    size: Dp,
+    height: Dp,
     filled: Boolean = false,
     modifier: Modifier = Modifier,
     onHold: (Boolean) -> Unit
 ) {
     var pressed by remember { mutableStateOf(false) }
-    val bg = when {
-        pressed -> accent
-        filled -> accent
-        else -> DeepSurface
-    }
-    val tint = if (pressed || filled) PureBlack else accent
+    val active = pressed || filled
+    val bg = if (active) accent else DeepSurface
+    val contentTint = if (active) PureBlack else PureWhite
+    val iconTint = if (active) PureBlack else accent
 
     Box(
         modifier = modifier
-            .height(size)
-            .width(size)
+            .height(height)
             .background(bg, RoundedCornerShape(10.dp))
             .border(1.5.dp, accent, RoundedCornerShape(10.dp))
             .pointerInput(Unit) {
@@ -931,51 +1142,33 @@ private fun HoldIconButton(
                         }
                     }
                 )
-            },
+            }
+            .padding(horizontal = 6.dp),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, contentDescription = contentDesc, tint = tint, modifier = Modifier.size(22.dp))
-    }
-}
-
-@Composable
-private fun HoldTextButton(
-    label: String,
-    accent: Color,
-    height: Dp,
-    modifier: Modifier = Modifier,
-    onHold: (Boolean) -> Unit
-) {
-    var pressed by remember { mutableStateOf(false) }
-    Box(
-        modifier = modifier
-            .height(height)
-            .background(if (pressed) accent else DeepSurface, RoundedCornerShape(10.dp))
-            .border(1.5.dp, accent, RoundedCornerShape(10.dp))
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        onHold(true)
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            pressed = false
-                            onHold(false)
-                        }
-                    }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (icon != null) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = label ?: "Aksi",
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
                 )
             }
-            .padding(horizontal = 10.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (pressed) PureBlack else PureWhite,
-            fontWeight = FontWeight.ExtraBold,
-            fontSize = 12.sp,
-            maxLines = 1
-        )
+            if (label != null) {
+                Text(
+                    text = label,
+                    color = contentTint,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 12.sp,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
     }
 }
 
@@ -1041,7 +1234,6 @@ private fun StickmanSettingsDialog(
         title = { Text("Tetapan Laga Lidi", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Suis Lawan Bot / 2P
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1098,7 +1290,6 @@ private fun StickmanSettingsDialog(
 
                 HorizontalDivider(color = BorderGray)
 
-                // Pilihan Arena Berwarna
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Pilih Latar Arena", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     ArenaTheme.entries.forEach { theme ->
