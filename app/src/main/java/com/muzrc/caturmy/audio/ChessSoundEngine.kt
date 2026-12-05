@@ -165,6 +165,31 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(55L)
     }
 
+
+    // Bunyi ceria khas Cabaran Matematik
+    fun playMathCorrect(streak: Int, soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) {
+            val pitchBoost = (streak.coerceAtMost(8) - 1) * 45.0
+            playPcm(generateChime(listOf(587.33 + pitchBoost, 880.0 + pitchBoost), noteMs = 62, gain = 0.72))
+        }
+        if (vibrationEnabled) vibrate(16L)
+    }
+
+    fun playMathWrong(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateSlideDown(startFreq = 260.0, endFreq = 135.0, durationMs = 190, gain = 0.70))
+        if (vibrationEnabled) vibrate(42L)
+    }
+
+    fun playMathClaim(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(523.25, 659.25, 783.99, 1046.5, 1318.51), noteMs = 75, gain = 0.82))
+        if (vibrationEnabled) vibrate(65L)
+    }
+
+    fun playMathFinish(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(523.25, 659.25, 783.99, 1046.5), noteMs = 95, gain = 0.78))
+        if (vibrationEnabled) vibrate(80L)
+    }
+
     private fun generateWoodClick(baseFreq: Double, durationMs: Int, gain: Double): ShortArray {
         val count = (sampleRate * durationMs) / 1000
         val out = ShortArray(count)

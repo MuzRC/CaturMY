@@ -4,6 +4,8 @@ import android.content.Context
 import org.json.JSONArray
 import com.muzrc.caturmy.mario.MarioPower
 import com.muzrc.caturmy.mario.MarioSaveData
+import com.muzrc.caturmy.math.MathAchievementRecord
+import com.muzrc.caturmy.math.MathProfileData
 import org.json.JSONObject
 
 object GameTypes {
@@ -13,6 +15,7 @@ object GameTypes {
     const val DAM = "DAM"
     const val STICKMAN = "STICKMAN"
     const val MARIO = "MARIO"
+    const val MATH = "MATH"
 }
 
 data class AppSettings(
@@ -317,6 +320,63 @@ class AppPreferences(context: Context) {
         }
     }
 
+
+    fun loadMathProfile(): MathProfileData {
+        val raw = prefs.getString("math_profile_json", null) ?: return MathProfileData()
+        return try {
+            val o = JSONObject(raw)
+            val achMap = mutableMapOf<String, MathAchievementRecord>()
+            val achObj = o.optJSONObject("achievements")
+            if (achObj != null) {
+                val keys = achObj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    val item = achObj.optJSONObject(k)
+                    if (item != null) {
+                        achMap[k] = MathAchievementRecord(
+                            unlocked = item.optBoolean("unlocked", false),
+                            claimed = item.optBoolean("claimed", false),
+                            claimedAt = item.optLong("claimedAt", 0L)
+                        )
+                    }
+                }
+            }
+            MathProfileData(
+                playerName = o.optString("playerName", "Adik Pintar").ifBlank { "Adik Pintar" },
+                avatarId = o.optInt("avatarId", 0),
+                totalCorrectAllTime = o.optInt("totalCorrectAllTime", 0).coerceAtLeast(0),
+                totalGamesCompleted = o.optInt("totalGamesCompleted", 0).coerceAtLeast(0),
+                bestStreakAllTime = o.optInt("bestStreakAllTime", 0).coerceAtLeast(0),
+                bestBlitzCorrect = o.optInt("bestBlitzCorrect", 0).coerceAtLeast(0),
+                bestHardScore = o.optInt("bestHardScore", 0).coerceAtLeast(0),
+                achievements = achMap
+            )
+        } catch (_: Exception) {
+            MathProfileData()
+        }
+    }
+
+    fun saveMathProfile(profile: MathProfileData) {
+        val o = JSONObject()
+        o.put("playerName", profile.playerName.trim().ifEmpty { "Adik Pintar" })
+        o.put("avatarId", profile.avatarId)
+        o.put("totalCorrectAllTime", profile.totalCorrectAllTime)
+        o.put("totalGamesCompleted", profile.totalGamesCompleted)
+        o.put("bestStreakAllTime", profile.bestStreakAllTime)
+        o.put("bestBlitzCorrect", profile.bestBlitzCorrect)
+        o.put("bestHardScore", profile.bestHardScore)
+        val achObj = JSONObject()
+        for ((k, rec) in profile.achievements) {
+            val item = JSONObject()
+            item.put("unlocked", rec.unlocked)
+            item.put("claimed", rec.claimed)
+            item.put("claimedAt", rec.claimedAt)
+            achObj.put(k, item)
+        }
+        o.put("achievements", achObj)
+        prefs.edit().putString("math_profile_json", o.toString()).apply()
+    }
+
     fun loadHistory(): List<MatchRecord> {
         val raw = prefs.getString("match_history_json", "[]") ?: "[]"
         return try {
@@ -383,6 +443,7 @@ class AppPreferences(context: Context) {
             whiteName.startsWith("[Dam]") -> GameTypes.DAM
             whiteName.startsWith("[Laga Lidi]") -> GameTypes.STICKMAN
             whiteName.startsWith("[Super Mario]") -> GameTypes.MARIO
+            whiteName.startsWith("[Matematik]") -> GameTypes.MATH
             else -> GameTypes.CHESS
         }
     }
