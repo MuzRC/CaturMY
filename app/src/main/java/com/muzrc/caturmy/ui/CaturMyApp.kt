@@ -121,6 +121,10 @@ import com.muzrc.caturmy.mario.MarioViewModel
 import com.muzrc.caturmy.math.MathGameScreen
 import com.muzrc.caturmy.math.MathViewModel
 import com.muzrc.caturmy.snakes.SnakesGameScreen
+import com.muzrc.caturmy.snakes.SnakesProfileLobbyScreen
+import com.muzrc.caturmy.snakes.SnakesProfileSelectScreen
+import com.muzrc.caturmy.snakes.SnakesScreenPhase
+import com.muzrc.caturmy.snakes.SnakesUiState
 import com.muzrc.caturmy.snakes.SnakesViewModel
 import com.muzrc.caturmy.ui.theme.BorderGray
 import com.muzrc.caturmy.ui.theme.CardSurface
@@ -245,6 +249,7 @@ fun CaturMyApp(
                         when (chosen) {
                             ActiveGame.CHESS -> viewModel.openProfileSelector()
                             ActiveGame.DAM -> damViewModel.openProfileSelector()
+                            ActiveGame.SNAKES -> snakesViewModel.openProfileSelector()
                             else -> Unit
                         }
                         selectedTab = 1
@@ -253,17 +258,7 @@ fun CaturMyApp(
                 1 -> when (activeGame) {
                     ActiveGame.CHESS -> ChessModuleHost(uiState = uiState, viewModel = viewModel)
                     ActiveGame.DAM -> DamModuleHost(uiState = damState, viewModel = damViewModel)
-                    ActiveGame.SNAKES -> SnakesGameScreen(
-                        uiState = snakesState,
-                        storedNames = snakesViewModel.getStoredNames(),
-                        onRollDice = { snakesViewModel.rollDiceFromUser() },
-                        onChangePlayerCount = { snakesViewModel.startNewGame(it) },
-                        onToggleQuickBot = { snakesViewModel.toggleQuickBotMode() },
-                        onSaveNamesAndBots = { p1, p2, p3, p4, mask ->
-                            snakesViewModel.saveNamesAndBots(p1, p2, p3, p4, mask)
-                        },
-                        onNewGame = { snakesViewModel.startNewGame() }
-                    )
+                    ActiveGame.SNAKES -> SnakesModuleHost(uiState = snakesState, viewModel = snakesViewModel)
                     ActiveGame.WORD_SEARCH -> WordSearchGameScreen(
                         uiState = wordState,
                         viewModel = wordSearchViewModel
@@ -355,6 +350,45 @@ private fun DamModuleHost(uiState: DamUiState, viewModel: DamViewModel) {
 }
 
 @Composable
+private fun SnakesModuleHost(uiState: SnakesUiState, viewModel: SnakesViewModel) {
+    when (uiState.screenPhase) {
+        SnakesScreenPhase.SELECT_PROFILE -> SnakesProfileSelectScreen(
+            uiState = uiState,
+            onSelectProfile = { viewModel.selectProfile(it) },
+            onCreateProfile = { name, avatarId -> viewModel.createProfile(name, avatarId, openLobbyImmediately = true) },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onDeleteProfile = { viewModel.deleteProfile(it) }
+        )
+        SnakesScreenPhase.PROFILE_LOBBY -> SnakesProfileLobbyScreen(
+            uiState = uiState,
+            storedNames = viewModel.getStoredNames(),
+            onBackToProfiles = { viewModel.openProfileSelector() },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onChangePlayerCount = { viewModel.updateLobbyPlayerCount(it) },
+            onToggleQuickBot = { viewModel.toggleQuickBotMode() },
+            onSaveNamesAndBots = { p1, p2, p3, p4, mask ->
+                viewModel.saveNamesAndBots(p1, p2, p3, p4, mask)
+            },
+            onStartNewGame = { viewModel.startFreshMatchFromLobby() },
+            onResumeGame = { viewModel.resumeMatchFromLobby() },
+            onClaimAchievement = { viewModel.claimAchievement(it) }
+        )
+        SnakesScreenPhase.PLAYING -> SnakesGameScreen(
+            uiState = uiState,
+            storedNames = viewModel.getStoredNames(),
+            onBackToLobby = { viewModel.openProfileLobby() },
+            onRollDice = { viewModel.rollDiceFromUser() },
+            onChangePlayerCount = { viewModel.startNewGame(it) },
+            onToggleQuickBot = { viewModel.toggleQuickBotMode() },
+            onSaveNamesAndBots = { p1, p2, p3, p4, mask ->
+                viewModel.saveNamesAndBots(p1, p2, p3, p4, mask)
+            },
+            onNewGame = { viewModel.startNewGame() }
+        )
+    }
+}
+
+@Composable
 private fun GamesLobbyScreen(
     activeGame: ActiveGame,
     onSelectGame: (ActiveGame) -> Unit
@@ -398,7 +432,7 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Dam Ular Berwarna",
-            subtitle = "2-4P & Vs Bot Offline • Papan 10x10 • Dadu & Animasi",
+            subtitle = "Profil, Pingat & Pencapaian • Papan 10x10 Glossy 3D • 2-4P & Bot",
             badge = "2-4P / Bot",
             icon = Icons.Default.Casino,
             accentColor = Color(0xFF43A047),

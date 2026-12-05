@@ -13,6 +13,9 @@ import com.muzrc.caturmy.mario.MarioPower
 import com.muzrc.caturmy.mario.MarioSaveData
 import com.muzrc.caturmy.math.MathAchievementRecord
 import com.muzrc.caturmy.math.MathProfileData
+import com.muzrc.caturmy.snakes.SnakesAchievementRecord
+import com.muzrc.caturmy.snakes.SnakesProfileData
+import com.muzrc.caturmy.snakes.SnakesProgression
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -383,6 +386,108 @@ class AppPreferences(context: Context) {
 
     fun saveActiveDamProfileId(id: String) {
         prefs.edit().putString("dam_active_profile_id", id).apply()
+    }
+
+    fun loadSnakesProfiles(defaultName: String = "Pemain 1"): List<SnakesProfileData> {
+        val fallbackName = defaultName.trim().ifEmpty { "Pemain 1" }
+        val raw = prefs.getString("snakes_profiles_json", null)
+        if (raw.isNullOrBlank()) {
+            return listOf(SnakesProfileData(id = "snakes_default_1", name = fallbackName, avatarId = 0))
+        }
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<SnakesProfileData>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val achMap = mutableMapOf<String, SnakesAchievementRecord>()
+                val achObj = o.optJSONObject("achievements")
+                if (achObj != null) {
+                    val keys = achObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = achObj.optJSONObject(k)
+                        if (item != null) {
+                            achMap[k] = SnakesAchievementRecord(
+                                unlocked = item.optBoolean("unlocked", false),
+                                claimed = item.optBoolean("claimed", false),
+                                claimedAt = item.optLong("claimedAt", 0L)
+                            )
+                        }
+                    }
+                }
+                val profile = SnakesProfileData(
+                    id = o.optString("id", "snakes_p_$i").ifBlank { "snakes_p_$i" },
+                    name = o.optString("name", fallbackName).ifBlank { fallbackName },
+                    avatarId = o.optInt("avatarId", 0),
+                    wins = o.optInt("wins", 0).coerceAtLeast(0),
+                    losses = o.optInt("losses", 0).coerceAtLeast(0),
+                    currentWinStreak = o.optInt("currentWinStreak", 0).coerceAtLeast(0),
+                    bestWinStreak = o.optInt("bestWinStreak", 0).coerceAtLeast(0),
+                    botWins = o.optInt("botWins", 0).coerceAtLeast(0),
+                    wins3P = o.optInt("wins3P", 0).coerceAtLeast(0),
+                    wins4P = o.optInt("wins4P", 0).coerceAtLeast(0),
+                    totalLaddersClimbed = o.optInt("totalLaddersClimbed", 0).coerceAtLeast(0),
+                    totalSnakesBitten = o.optInt("totalSnakesBitten", 0).coerceAtLeast(0),
+                    totalSixesRolled = o.optInt("totalSixesRolled", 0).coerceAtLeast(0),
+                    doubleSixCount = o.optInt("doubleSixCount", 0).coerceAtLeast(0),
+                    kingSnakeComebackWins = o.optInt("kingSnakeComebackWins", 0).coerceAtLeast(0),
+                    noSnakeWins = o.optInt("noSnakeWins", 0).coerceAtLeast(0),
+                    fastWins = o.optInt("fastWins", 0).coerceAtLeast(0),
+                    achievements = achMap
+                )
+                list.add(SnakesProgression.evaluateAchievements(profile))
+            }
+            if (list.isEmpty()) {
+                listOf(SnakesProfileData(id = "snakes_default_1", name = fallbackName, avatarId = 0))
+            } else {
+                list
+            }
+        } catch (_: Exception) {
+            listOf(SnakesProfileData(id = "snakes_default_1", name = fallbackName, avatarId = 0))
+        }
+    }
+
+    fun saveSnakesProfiles(profiles: List<SnakesProfileData>) {
+        val arr = JSONArray()
+        for (p in profiles) {
+            val o = JSONObject()
+            o.put("id", p.id)
+            o.put("name", p.name.trim().ifEmpty { "Pemain 1" })
+            o.put("avatarId", p.avatarId)
+            o.put("wins", p.wins)
+            o.put("losses", p.losses)
+            o.put("currentWinStreak", p.currentWinStreak)
+            o.put("bestWinStreak", p.bestWinStreak)
+            o.put("botWins", p.botWins)
+            o.put("wins3P", p.wins3P)
+            o.put("wins4P", p.wins4P)
+            o.put("totalLaddersClimbed", p.totalLaddersClimbed)
+            o.put("totalSnakesBitten", p.totalSnakesBitten)
+            o.put("totalSixesRolled", p.totalSixesRolled)
+            o.put("doubleSixCount", p.doubleSixCount)
+            o.put("kingSnakeComebackWins", p.kingSnakeComebackWins)
+            o.put("noSnakeWins", p.noSnakeWins)
+            o.put("fastWins", p.fastWins)
+            val achObj = JSONObject()
+            for ((k, rec) in p.achievements) {
+                val item = JSONObject()
+                item.put("unlocked", rec.unlocked)
+                item.put("claimed", rec.claimed)
+                item.put("claimedAt", rec.claimedAt)
+                achObj.put(k, item)
+            }
+            o.put("achievements", achObj)
+            arr.put(o)
+        }
+        prefs.edit().putString("snakes_profiles_json", arr.toString()).apply()
+    }
+
+    fun loadActiveSnakesProfileId(): String {
+        return prefs.getString("snakes_active_profile_id", "snakes_default_1") ?: "snakes_default_1"
+    }
+
+    fun saveActiveSnakesProfileId(id: String) {
+        prefs.edit().putString("snakes_active_profile_id", id).apply()
     }
 
     fun saveSnakesNamesAndBots(p1: String, p2: String, p3: String, p4: String, botMask: Int) {
