@@ -1,10 +1,10 @@
 {
-  "versionCode": 24,
-  "versionName": "1.0.24",
-  "latestVersion": "1.0.24",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.24/CaturMY-v1.0.24-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.24/CaturMY-v1.0.24-signed.apk",
-  "size": 1387192,
-  "releaseNotes": "- feat: tambah game Cabaran Matematik (berwarna, konfeti, bunyi, profil avatar & 16 achievement)",
+  "versionCode": 26,
+  "versionName": "1.0.26",
+  "latestVersion": "1.0.26",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.26/CaturMY-v1.0.26-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.26/CaturMY-v1.0.26-signed.apk",
+  "size": 1403576,
+  "releaseNotes": "- feat: tambah Start Menu Laga Lidi dengan pratonton live arena & pilihan tahap bot",
   "updatedAt": "2026-12-05"
 }
