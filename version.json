@@ -1,10 +1,10 @@
 {
-  "versionCode": 26,
-  "versionName": "1.0.26",
-  "latestVersion": "1.0.26",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.26/CaturMY-v1.0.26-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.26/CaturMY-v1.0.26-signed.apk",
-  "size": 1403576,
-  "releaseNotes": "- feat: tambah Start Menu Laga Lidi dengan pratonton live arena & pilihan tahap bot",
+  "versionCode": 28,
+  "versionName": "1.0.28",
+  "latestVersion": "1.0.28",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.28/CaturMY-v1.0.28-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.28/CaturMY-v1.0.28-signed.apk",
+  "size": 1419960,
+  "releaseNotes": "- feat: Laga Lidi v5 - sistem multi-profil, 8 avatar pahlawan & 14 achievement claim sekali",
   "updatedAt": "2026-12-05"
 }
