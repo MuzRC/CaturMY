@@ -3,6 +3,11 @@ package com.muzrc.caturmy.fighting
 import androidx.compose.ui.graphics.Color
 import com.muzrc.caturmy.bot.BotDifficulty
 
+enum class StickmanScreenMode {
+    MENU,
+    PLAYING
+}
+
 enum class ArenaTheme(val code: String, val label: String) {
     DOJO("DOJO", "Senja Dojo"),
     CYBER("CYBER", "Cyber Neon"),
@@ -98,6 +103,7 @@ data class HitSpark(
 )
 
 data class StickmanUiState(
+    val screenMode: StickmanScreenMode = StickmanScreenMode.MENU,
     val p1: FighterState = FighterState(id = 1, x = 250f, y = 0f, facing = 1, color = Color(0xFF00E5FF)),
     val p2: FighterState = FighterState(id = 2, x = 750f, y = 0f, facing = -1, color = Color(0xFFFF3D57)),
     val orbs: List<EnergyOrb> = emptyList(),

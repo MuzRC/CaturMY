@@ -59,10 +59,37 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
     init {
         val s = prefs.loadSettings()
         _uiState.value = StickmanUiState(
+            screenMode = StickmanScreenMode.MENU,
+            p1 = createFreshFighter(1, 250f, 1, Color(0xFF00E5FF)),
+            p2 = createFreshFighter(2, 750f, -1, Color(0xFFFF3D57)),
             p1Name = s.stickmanP1Name,
             botDifficulty = BotDifficulty.fromCode(s.stickmanBotLevel),
             arenaTheme = ArenaTheme.fromCode(s.stickmanArena)
         )
+    }
+
+    fun openMenu() {
+        clearAllInputs()
+        resetBotBrain()
+        roundTransitionTimer = 0f
+        _uiState.update { state ->
+            state.copy(
+                screenMode = StickmanScreenMode.MENU,
+                p1 = createFreshFighter(1, 250f, 1, Color(0xFF00E5FF)),
+                p2 = createFreshFighter(2, 750f, -1, Color(0xFFFF3D57)),
+                orbs = emptyList(),
+                sparks = emptyList(),
+                screenShake = 0f,
+                bannerText = null,
+                bannerTimer = 0f,
+                isRoundOver = false,
+                isMatchOver = false,
+                matchWinnerId = null
+            )
+        }
+    }
+
+    fun startMatchFromMenu() {
         startNewMatch()
     }
 
@@ -107,6 +134,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
 
         _uiState.update { state ->
             state.copy(
+                screenMode = StickmanScreenMode.PLAYING,
                 p1 = createFreshFighter(1, 250f, 1, Color(0xFF00E5FF)),
                 p2 = createFreshFighter(2, 750f, -1, Color(0xFFFF3D57)),
                 orbs = emptyList(),
@@ -170,9 +198,26 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
     fun stepFrame(dtRaw: Float) {
         val dt = dtRaw.coerceIn(0.001f, 0.04f)
         val cur = _uiState.value
-        val settings = prefs.loadSettings()
 
         val nextTime = cur.timeSec + dt
+
+        // Dalam Start Menu: animasi nafas lembut & kibaran headband secara live tanpa mula lawan
+        if (cur.screenMode == StickmanScreenMode.MENU) {
+            val idle1 = cur.p1.idlePhase + dt * 4.2f
+            val idle2 = cur.p2.idlePhase + dt * 4.2f
+            val pose1 = lerpPose(cur.p1.pose, computeTargetPose(FighterAction.IDLE, 0f, 0f, idle1, 0f), (dt * 12f).coerceIn(0f, 1f))
+            val pose2 = lerpPose(cur.p2.pose, computeTargetPose(FighterAction.IDLE, 0f, 0f, idle2, 0f), (dt * 12f).coerceIn(0f, 1f))
+            _uiState.update {
+                it.copy(
+                    p1 = it.p1.copy(idlePhase = idle1, pose = pose1),
+                    p2 = it.p2.copy(idlePhase = idle2, pose = pose2),
+                    timeSec = nextTime
+                )
+            }
+            return
+        }
+
+        val settings = prefs.loadSettings()
         val updatedSparks = updateSparks(cur.sparks, dt)
         val nextShake = (cur.screenShake - dt * 32f).coerceAtLeast(0f)
         val nextBannerTimer = (cur.bannerTimer - dt).coerceAtLeast(0f)

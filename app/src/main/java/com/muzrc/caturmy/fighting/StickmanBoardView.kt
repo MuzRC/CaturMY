@@ -1,5 +1,6 @@
 package com.muzrc.caturmy.fighting
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -19,11 +20,18 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
@@ -31,6 +39,9 @@ import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -104,6 +115,304 @@ fun StickmanGameScreen(
         onDispose { viewModel.clearAllInputs() }
     }
 
+    when (uiState.screenMode) {
+        StickmanScreenMode.MENU -> StickmanStartMenuScreen(
+            uiState = uiState,
+            onEditName = { showNameDialog = true },
+            onSelectDifficulty = { diff -> viewModel.updateOptions(diff, uiState.arenaTheme) },
+            onSelectArena = { arena -> viewModel.updateOptions(uiState.botDifficulty, arena) },
+            onStartMatch = { viewModel.startMatchFromMenu() }
+        )
+        StickmanScreenMode.PLAYING -> StickmanPlayingScreen(
+            uiState = uiState,
+            viewModel = viewModel,
+            onEditName = { showNameDialog = true },
+            onOpenSettings = { showSettingsDialog = true },
+            onBackToMenu = { viewModel.openMenu() }
+        )
+    }
+
+    if (showNameDialog) {
+        StickmanNameDialog(
+            currentName = uiState.p1Name,
+            onDismiss = { showNameDialog = false },
+            onSave = { name ->
+                viewModel.savePlayerName(name)
+                showNameDialog = false
+            }
+        )
+    }
+
+    if (showSettingsDialog) {
+        StickmanSettingsDialog(
+            botDifficulty = uiState.botDifficulty,
+            arenaTheme = uiState.arenaTheme,
+            onDismiss = { showSettingsDialog = false },
+            onUpdate = { diff, arena ->
+                viewModel.updateOptions(diff, arena)
+            }
+        )
+    }
+}
+
+@Composable
+private fun StickmanStartMenuScreen(
+    uiState: StickmanUiState,
+    onEditName: () -> Unit,
+    onSelectDifficulty: (BotDifficulty) -> Unit,
+    onSelectArena: (ArenaTheme) -> Unit,
+    onStartMatch: () -> Unit
+) {
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureBlack)
+    ) {
+        val isWide = maxWidth >= 600.dp
+
+        // 1. Latar Pratonton Live Arena + Pejuang Bernafas Real-Time!
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val sx = size.width / StickmanViewModel.WORLD_W
+            val floorPx = size.height * 0.80f
+            val fighterH = minOf(size.height * 0.38f, size.width * 0.42f)
+            val unitY = fighterH / StickmanViewModel.FIGHTER_HEIGHT
+
+            drawArenaBackground(uiState.arenaTheme, floorPx)
+            drawFighterShadow(uiState.p1, sx, floorPx, fighterH)
+            drawFighterShadow(uiState.p2, sx, floorPx, fighterH)
+            drawMartialFighter(uiState.p1, sx, unitY, floorPx, fighterH, uiState.timeSec)
+            drawMartialFighter(uiState.p2, sx, unitY, floorPx, fighterH, uiState.timeSec)
+
+            // Lapisan gelap lut sinar supaya kad menu tajam dan senang dibaca
+            drawRect(
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0x99060912), Color(0xBB060912), Color(0xDD060912))
+                ),
+                size = size
+            )
+        }
+
+        // 2. Kandungan Menu Utama Laga Lidi
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = if (isWide) 48.dp else 16.dp, vertical = 18.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            // Tajuk LAGA LIDI
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Color(0xCC0D1322)),
+                border = BorderStroke(2.dp, P1Cyan),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 22.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SportsMma,
+                        contentDescription = null,
+                        tint = SpecialGold,
+                        modifier = Modifier.size(30.dp)
+                    )
+                    Column {
+                        Text(
+                            text = "LAGA LIDI",
+                            color = PureWhite,
+                            fontSize = 24.sp,
+                            fontWeight = FontWeight.Black,
+                            letterSpacing = 2.sp
+                        )
+                        Text(
+                            text = "1P VS BOT • BEST OF 3 • OFFLINE",
+                            color = P1Cyan,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            Column(
+                modifier = Modifier.fillMaxWidth(if (isWide) 0.72f else 1f),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                // Kad Nama Pejuang
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onEditName() },
+                    colors = CardDefaults.cardColors(containerColor = Color(0xDD121826)),
+                    border = BorderStroke(1.5.dp, BorderGray),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column {
+                            Text("NAMA PEJUANG ANDA", color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                            Text(
+                                text = uiState.p1Name,
+                                color = P1Cyan,
+                                fontSize = 16.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(Icons.Default.Edit, contentDescription = "Tukar Nama", tint = PureWhite, modifier = Modifier.size(16.dp))
+                            Text("Tukar", color = PureWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
+
+                // Kad Pilih Tahap Bot
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xDD121826)),
+                    border = BorderStroke(1.5.dp, BorderGray),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(Icons.Default.SmartToy, contentDescription = null, tint = SpecialGold, modifier = Modifier.size(18.dp))
+                            Text("PILIH TAHAP BOT", color = PureWhite, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            BotDifficulty.entries.forEach { diff ->
+                                val selected = uiState.botDifficulty == diff
+                                val accent = when (diff) {
+                                    BotDifficulty.EASY -> Color(0xFF66BB6A)
+                                    BotDifficulty.MEDIUM -> SpecialGold
+                                    BotDifficulty.HARD -> P2Red
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) accent else DeepSurface)
+                                        .border(1.5.dp, accent, RoundedCornerShape(10.dp))
+                                        .clickable { onSelectDifficulty(diff) }
+                                        .padding(vertical = 10.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = diff.labelBm,
+                                        color = if (selected) PureBlack else PureWhite,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 12.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        val botHint = when (uiState.botDifficulty) {
+                            BotDifficulty.EASY -> "Bot santai — sesuai untuk berlatih gerak & kuasa khas."
+                            BotDifficulty.MEDIUM -> "Bot taktikal — pandai jaga jarak, tepis & buat kombo."
+                            BotDifficulty.HARD -> "Bot agresif — refleks pantas, elak kuasa khas & kombo padu!"
+                        }
+                        Text(botHint, color = MutedText, fontSize = 11.sp)
+                    }
+                }
+
+                // Kad Pilih Latar Arena (Live Preview!)
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xDD121826)),
+                    border = BorderStroke(1.5.dp, BorderGray),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text("PILIH LATAR ARENA (PRATONTON LIVE)", color = PureWhite, fontWeight = FontWeight.ExtraBold, fontSize = 13.sp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            ArenaTheme.entries.forEach { theme ->
+                                val selected = uiState.arenaTheme == theme
+                                val accent = when (theme) {
+                                    ArenaTheme.DOJO -> Color(0xFFFFB74D)
+                                    ArenaTheme.CYBER -> P1Cyan
+                                    ArenaTheme.MOUNTAIN -> Color(0xFF66BB6A)
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(if (selected) accent else DeepSurface)
+                                        .border(1.5.dp, accent, RoundedCornerShape(10.dp))
+                                        .clickable { onSelectArena(theme) }
+                                        .padding(horizontal = 6.dp, vertical = 11.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = theme.label,
+                                        color = if (selected) PureBlack else PureWhite,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                // Butang Besar MULA LAWAN!
+                Button(
+                    onClick = onStartMatch,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp),
+                    shape = RoundedCornerShape(14.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = P1Cyan, contentColor = PureBlack)
+                ) {
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(24.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("MULA LAWAN!", fontWeight = FontWeight.Black, fontSize = 16.sp, letterSpacing = 1.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickmanPlayingScreen(
+    uiState: StickmanUiState,
+    viewModel: StickmanViewModel,
+    onEditName: () -> Unit,
+    onOpenSettings: () -> Unit,
+    onBackToMenu: () -> Unit
+) {
     val botDisplayName = "Bot (${uiState.botDifficulty.labelBm})"
 
     BoxWithConstraints(
@@ -118,16 +427,17 @@ fun StickmanGameScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // 1. HUD Atas: Bar Nyawa, Kuasa Khas & Tetapan
+            // 1. HUD Atas: Bar Nyawa, Kuasa Khas, Menu & Tetapan
             StickmanHudBar(
                 uiState = uiState,
                 botDisplayName = botDisplayName,
-                onEditName = { showNameDialog = true },
-                onSettings = { showSettingsDialog = true },
+                onEditName = onEditName,
+                onBackToMenu = onBackToMenu,
+                onSettings = onOpenSettings,
                 onNewMatch = { viewModel.startNewMatch() }
             )
 
-            // 2. Arena Skrin Penuh + Kawalan Joystick & Butang Bulat Lut Sinar di Bawah Kiri & Kanan
+            // 2. Arena Skrin Penuh + Kawalan Joystick & Butang Bulat Lut Sinar
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -159,17 +469,26 @@ fun StickmanGameScreen(
                             fontWeight = FontWeight.ExtraBold
                         )
                         if (uiState.isMatchOver) {
-                            Button(
-                                onClick = { viewModel.startNewMatch() },
-                                colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
-                            ) {
-                                Text("Lawan Semula", fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Button(
+                                    onClick = { viewModel.startNewMatch() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
+                                ) {
+                                    Text("Lawan Semula", fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedButton(
+                                    onClick = onBackToMenu,
+                                    border = BorderStroke(1.5.dp, P1Cyan),
+                                    colors = ButtonDefaults.outlinedButtonColors(contentColor = P1Cyan)
+                                ) {
+                                    Text("Menu", fontWeight = FontWeight.Bold)
+                                }
                             }
                         }
                     }
                 }
 
-                // Joystick 4 Arah di Bucu Bawah Kiri (Atas=Lompat, Bawah=Tunduk & Tepis, Kiri/Kanan=Gerak)
+                // Joystick 4 Arah di Bucu Bawah Kiri
                 VirtualJoystickPad(
                     size = if (isWide) 142.dp else 130.dp,
                     modifier = Modifier
@@ -180,7 +499,7 @@ fun StickmanGameScreen(
                     }
                 )
 
-                // 3 Butang Bulat Aksi & Kuasa Khas di Bucu Bawah Kanan (Tumbuk, Tendang, ⚡ Kuasa)
+                // 3 Butang Bulat Aksi & Kuasa Khas di Bucu Bawah Kanan
                 FloatingActionButtonsCluster(
                     energy = uiState.p1.energy,
                     isWide = isWide,
@@ -193,28 +512,6 @@ fun StickmanGameScreen(
                 )
             }
         }
-    }
-
-    if (showNameDialog) {
-        StickmanNameDialog(
-            currentName = uiState.p1Name,
-            onDismiss = { showNameDialog = false },
-            onSave = { name ->
-                viewModel.savePlayerName(name)
-                showNameDialog = false
-            }
-        )
-    }
-
-    if (showSettingsDialog) {
-        StickmanSettingsDialog(
-            botDifficulty = uiState.botDifficulty,
-            arenaTheme = uiState.arenaTheme,
-            onDismiss = { showSettingsDialog = false },
-            onUpdate = { diff, arena ->
-                viewModel.updateOptions(diff, arena)
-            }
-        )
     }
 }
 
@@ -479,6 +776,7 @@ private fun StickmanHudBar(
     uiState: StickmanUiState,
     botDisplayName: String,
     onEditName: () -> Unit,
+    onBackToMenu: () -> Unit,
     onSettings: () -> Unit,
     onNewMatch: () -> Unit
 ) {
@@ -514,6 +812,16 @@ private fun StickmanHudBar(
                 fontSize = 13.sp
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .background(DeepSurface, RoundedCornerShape(6.dp))
+                        .border(1.dp, P1Cyan, RoundedCornerShape(6.dp))
+                        .clickable { onBackToMenu() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "Menu", tint = P1Cyan, modifier = Modifier.size(15.dp))
+                }
                 Box(
                     modifier = Modifier
                         .size(28.dp)
