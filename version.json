@@ -1,10 +1,10 @@
 {
-  "versionCode": 39,
-  "versionName": "1.0.39",
-  "latestVersion": "1.0.39",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.39/CaturMY-v1.0.39-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.39/CaturMY-v1.0.39-signed.apk",
-  "size": 1551032,
-  "releaseNotes": "- wordsearch",
+  "versionCode": 41,
+  "versionName": "1.0.41",
+  "latestVersion": "1.0.41",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.41/CaturMY-v1.0.41-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.41/CaturMY-v1.0.41-signed.apk",
+  "size": 1567416,
+  "releaseNotes": "- mario update",
   "updatedAt": "2026-12-05"
 }
