@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.Handshake
 import androidx.compose.material.icons.filled.Refresh
@@ -49,8 +51,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -65,19 +70,31 @@ import com.muzrc.caturmy.bot.BotDifficulty
 import com.muzrc.caturmy.ui.theme.BorderGray
 import com.muzrc.caturmy.ui.theme.CardSurface
 import com.muzrc.caturmy.ui.theme.DeepSurface
+import com.muzrc.caturmy.ui.theme.GlossyGold
+import com.muzrc.caturmy.ui.theme.GlossyObsidianBottom
+import com.muzrc.caturmy.ui.theme.GlossyObsidianTop
+import com.muzrc.caturmy.ui.theme.GlossySilverBorder
 import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
 
-private val DamBoardRedSquare = Color(0xFF8B1E1E)
-private val DamBoardDarkSquare = Color(0xFF1F1F1F)
-private val DamBoardSelectedSquare = Color(0xFF4E4E4E)
-private val DamBoardLastMoveSquare = Color(0xFF333333)
-private val DamPieceRedFill = Color(0xFFD92626)
-private val DamPieceRedInner = Color(0xFFA61717)
-private val DamPieceBlackFill = Color(0xFF121212)
-private val DamPieceBlackInner = Color(0xFF2B2B2B)
+// Palet Papan & Buah Dam Merah Delima / Hitam Obsidian Glossy
+private val DamRubyTop = Color(0xFFB52626)
+private val DamRubyMid = Color(0xFF841414)
+private val DamRubyBottom = Color(0xFF4C0909)
+
+private val DamObsidianTop = Color(0xFF2F343D)
+private val DamObsidianMid = Color(0xFF191C22)
+private val DamObsidianBottom = Color(0xFF080A0D)
+
+private val DamSelectedTop = Color(0xFF6B7B91)
+private val DamSelectedBottom = Color(0xFF3A4658)
+private val DamLastMoveTop = Color(0xFF424B5B)
+private val DamLastMoveBottom = Color(0xFF242B35)
+
+private val DamPieceRedAccent = Color(0xFFE53935)
 private val DamCrownGold = Color(0xFFFFD54F)
+private val DamCrownDeepGold = Color(0xFFC68A00)
 
 @Composable
 fun DamGameScreen(
@@ -85,6 +102,7 @@ fun DamGameScreen(
     viewModel: DamViewModel
 ) {
     val snap = uiState.snapshot
+    val activeProfile = uiState.activeProfile
     var showNameDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
@@ -95,7 +113,11 @@ fun DamGameScreen(
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF1A1012), PureBlack, Color(0xFF07080B))
+                )
+            )
             .padding(10.dp)
     ) {
         val isTabletLandscape = maxWidth > maxHeight && maxWidth >= 600.dp
@@ -133,7 +155,13 @@ fun DamGameScreen(
                         piecesRemaining = blackLeft,
                         capturedCount = snap.capturedByBlack,
                         rotate180 = false,
+                        avatarId = null,
                         onEditName = { if (uiState.vsBot) showSettingsDialog = true else showNameDialog = true }
+                    )
+
+                    DamStatusAndLobbyBar(
+                        uiState = uiState,
+                        onBackToLobby = { viewModel.openProfileLobby() }
                     )
 
                     DamInfoCard(uiState = uiState)
@@ -156,6 +184,7 @@ fun DamGameScreen(
                         piecesRemaining = redLeft,
                         capturedCount = snap.capturedByRed,
                         rotate180 = false,
+                        avatarId = activeProfile.avatarId,
                         onEditName = { showNameDialog = true }
                     )
                 }
@@ -174,10 +203,14 @@ fun DamGameScreen(
                     piecesRemaining = blackLeft,
                     capturedCount = snap.capturedByBlack,
                     rotate180 = uiState.tabletopMode && !uiState.vsBot,
+                    avatarId = null,
                     onEditName = { if (uiState.vsBot) showSettingsDialog = true else showNameDialog = true }
                 )
 
-                DamStatusText(uiState = uiState)
+                DamStatusAndLobbyBar(
+                    uiState = uiState,
+                    onBackToLobby = { viewModel.openProfileLobby() }
+                )
 
                 DamBoardGrid(
                     uiState = uiState,
@@ -193,6 +226,7 @@ fun DamGameScreen(
                     piecesRemaining = redLeft,
                     capturedCount = snap.capturedByRed,
                     rotate180 = false,
+                    avatarId = activeProfile.avatarId,
                     onEditName = { showNameDialog = true }
                 )
 
@@ -238,6 +272,48 @@ fun DamGameScreen(
 }
 
 @Composable
+private fun DamStatusAndLobbyBar(
+    uiState: DamUiState,
+    onBackToLobby: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF1E1416))
+                .border(
+                    1.dp,
+                    if (uiState.newlyUnlockedCount > 0) GlossyGold else Color(0xFF8C3B3B),
+                    RoundedCornerShape(8.dp)
+                )
+                .clickable { onBackToLobby() }
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Lobi Profil", tint = PureWhite, modifier = Modifier.size(14.dp))
+            Text("Profil", color = PureWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (uiState.newlyUnlockedCount > 0) {
+                Icon(Icons.Default.EmojiEvents, contentDescription = "Pencapaian Baru", tint = GlossyGold, modifier = Modifier.size(13.dp))
+            }
+        }
+
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            DamStatusText(uiState = uiState)
+        }
+    }
+}
+
+@Composable
 private fun DamBoardGrid(
     uiState: DamUiState,
     onSquareClick: (DamSquare) -> Unit,
@@ -249,128 +325,301 @@ private fun DamBoardGrid(
         uiState.legalMovesForSelected.map { it.to }.toSet()
     }
 
-    BoxWithConstraints(
+    val outerShape = RoundedCornerShape(12.dp)
+    val innerShape = RoundedCornerShape(6.dp)
+
+    // Bingkai papan glossy gelap dengan trim merah-perak berkilat
+    Box(
         modifier = modifier
             .aspectRatio(1f)
-            .border(2.dp, PureWhite, RoundedCornerShape(4.dp))
-            .background(PureBlack)
+            .clip(outerShape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF471C1E),
+                        Color(0xFF141519),
+                        Color(0xFF2B1416)
+                    )
+                )
+            )
+            .border(1.5.dp, Color(0xFFB75454), outerShape)
+            .padding(5.dp)
     ) {
-        val squareSize = maxWidth / n
+        BoxWithConstraints(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(innerShape)
+                .border(1.dp, Color(0x66FFFFFF), innerShape)
+                .background(PureBlack)
+        ) {
+            val squareSize = maxWidth / n
 
-        Column(modifier = Modifier.fillMaxSize()) {
-            for (row in 0 until n) {
-                Row(modifier = Modifier.weight(1f)) {
-                    for (col in 0 until n) {
-                        val sq = DamSquare(row, col)
-                        val isPlayable = (row + col) % 2 == 1
-                        val isSelected = uiState.selectedSquare == sq
-                        val isLastMove = snap.lastMove?.from == sq || snap.lastMove?.to == sq
-                        val isLegalTarget = uiState.showLegalHints && legalTargets.contains(sq)
-                        val isMandatoryPiece = uiState.showLegalHints && uiState.mandatoryCaptureSquares.contains(sq)
-                        val piece = snap.board[row][col]
+            Column(modifier = Modifier.fillMaxSize()) {
+                for (row in 0 until n) {
+                    Row(modifier = Modifier.weight(1f)) {
+                        for (col in 0 until n) {
+                            val sq = DamSquare(row, col)
+                            val isPlayable = (row + col) % 2 == 1
+                            val isSelected = uiState.selectedSquare == sq
+                            val isLastMove = snap.lastMove?.from == sq || snap.lastMove?.to == sq
+                            val isLegalTarget = uiState.showLegalHints && legalTargets.contains(sq)
+                            val isMandatoryPiece = uiState.showLegalHints && uiState.mandatoryCaptureSquares.contains(sq)
+                            val piece = snap.board[row][col]
 
-                        val bgColor = when {
-                            !isPlayable -> DamBoardRedSquare
-                            isSelected -> DamBoardSelectedSquare
-                            isLastMove -> DamBoardLastMoveSquare
-                            else -> DamBoardDarkSquare
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .size(squareSize)
-                                .background(bgColor)
-                                .clickable(enabled = isPlayable && !uiState.isBotThinking) { onSquareClick(sq) },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            if (isMandatoryPiece && !isSelected) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawRect(
-                                        color = Color(0x88FFD54F),
-                                        style = Stroke(width = (size.minDimension * 0.08f).coerceAtLeast(2f))
-                                    )
-                                }
-                            }
-
-                            if (isLegalTarget) {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    drawCircle(
-                                        color = Color(0xAAFFFFFF),
-                                        radius = size.minDimension * 0.18f
-                                    )
-                                }
-                            }
-
-                            if (piece != null) {
-                                val rot = if (uiState.tabletopMode && !uiState.vsBot && piece.color == DamColor.BLACK) 180f else 0f
-                                DamPieceView(
-                                    piece = piece,
-                                    isSelected = isSelected,
-                                    modifier = Modifier
-                                        .fillMaxSize(0.84f)
-                                        .rotate(rot)
+                            val squareBrush = when {
+                                !isPlayable -> Brush.linearGradient(
+                                    colors = listOf(DamRubyTop, DamRubyMid, DamRubyBottom)
                                 )
+                                isSelected -> Brush.linearGradient(
+                                    colors = listOf(DamSelectedTop, DamSelectedBottom)
+                                )
+                                isLastMove -> Brush.linearGradient(
+                                    colors = listOf(DamLastMoveTop, DamLastMoveBottom)
+                                )
+                                else -> Brush.linearGradient(
+                                    colors = listOf(DamObsidianTop, DamObsidianMid, DamObsidianBottom)
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .size(squareSize)
+                                    .background(squareBrush)
+                                    .clickable(enabled = isPlayable && !uiState.isBotThinking) { onSquareClick(sq) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                // Lapisan kilauan kaca (glossy sheen) + bevel halus
+                                Canvas(modifier = Modifier.fillMaxSize()) {
+                                    val glossH = size.height * 0.46f
+                                    drawRect(
+                                        brush = Brush.verticalGradient(
+                                            colors = if (!isPlayable) {
+                                                listOf(Color(0x36FFFFFF), Color(0x00FFFFFF))
+                                            } else {
+                                                listOf(Color(0x26FFFFFF), Color(0x00FFFFFF))
+                                            },
+                                            startY = 0f,
+                                            endY = glossH
+                                        ),
+                                        size = Size(size.width, glossH)
+                                    )
+
+                                    drawLine(
+                                        color = Color(0x38000000),
+                                        start = Offset(0f, size.height - 0.8f),
+                                        end = Offset(size.width, size.height - 0.8f),
+                                        strokeWidth = 1.1f
+                                    )
+
+                                    if (isSelected) {
+                                        drawRect(
+                                            color = Color(0xDDFFD54F),
+                                            style = Stroke(width = (size.minDimension * 0.07f).coerceAtLeast(1.8f))
+                                        )
+                                    } else if (isMandatoryPiece) {
+                                        drawRect(
+                                            color = Color(0xBBFFD54F),
+                                            style = Stroke(width = (size.minDimension * 0.08f).coerceAtLeast(2.0f))
+                                        )
+                                    } else if (isLastMove && isPlayable) {
+                                        drawRect(
+                                            color = Color(0x44FFFFFF),
+                                            style = Stroke(width = (size.minDimension * 0.04f).coerceAtLeast(1.0f))
+                                        )
+                                    }
+                                }
+
+                                // Titik langkah sah berkilat
+                                if (isLegalTarget) {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        drawCircle(
+                                            color = Color(0xCCFFFFFF),
+                                            radius = size.minDimension * 0.18f
+                                        )
+                                        drawCircle(
+                                            color = Color(0x88FFD54F),
+                                            radius = size.minDimension * 0.25f,
+                                            style = Stroke(width = (size.minDimension * 0.05f).coerceAtLeast(1.2f))
+                                        )
+                                    }
+                                }
+
+                                // Buah Dam 3D Glossy
+                                if (piece != null) {
+                                    val rot = if (uiState.tabletopMode && !uiState.vsBot && piece.color == DamColor.BLACK) 180f else 0f
+                                    DamPieceView(
+                                        piece = piece,
+                                        isSelected = isSelected,
+                                        modifier = Modifier
+                                            .fillMaxSize(0.86f)
+                                            .rotate(rot)
+                                    )
+                                }
                             }
                         }
                     }
                 }
+            }
+
+            // Kilauan pepenjuru kaca halus merentasi keseluruhan papan
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val sheenPath = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(size.width * 0.60f, 0f)
+                    lineTo(0f, size.height * 0.60f)
+                    close()
+                }
+                drawPath(
+                    path = sheenPath,
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color(0x16FFFFFF), Color(0x04FFFFFF), Color.Transparent),
+                        start = Offset.Zero,
+                        end = Offset(size.width * 0.45f, size.height * 0.45f)
+                    )
+                )
             }
         }
     }
 }
 
 @Composable
-private fun DamPieceView(
+fun DamPieceView(
     piece: DamPiece,
-    isSelected: Boolean,
+    isSelected: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val bodyColor = if (piece.color == DamColor.RED) DamPieceRedFill else DamPieceBlackFill
-    val innerColor = if (piece.color == DamColor.RED) DamPieceRedInner else DamPieceBlackInner
+    val isRed = piece.color == DamColor.RED
 
     Canvas(modifier = modifier) {
         val r = size.minDimension / 2f
         val center = Offset(size.width / 2f, size.height / 2f)
-        val borderWidth = (size.minDimension * 0.085f).coerceAtLeast(2.2f)
+        val borderW = (size.minDimension * 0.065f).coerceAtLeast(1.6f)
 
-        drawCircle(color = Color(0x66000000), radius = r * 0.96f, center = center + Offset(1.5f, 2f))
-        drawCircle(color = bodyColor, radius = r * 0.92f, center = center)
-        drawCircle(color = innerColor, radius = r * 0.66f, center = center)
+        // 1. Bayang 3D lembut di bawah cakera
         drawCircle(
-            color = Color(0x44FFFFFF),
-            radius = r * 0.66f,
-            center = center,
-            style = Stroke(width = (borderWidth * 0.45f).coerceAtLeast(1f))
-        )
-        drawCircle(
-            color = if (isSelected) DamCrownGold else PureWhite,
-            radius = r * 0.92f,
-            center = center,
-            style = Stroke(width = if (isSelected) borderWidth * 1.25f else borderWidth)
+            color = Color(0x70000000),
+            radius = r * 0.94f,
+            center = center + Offset(r * 0.05f, r * 0.09f)
         )
 
+        // 2. Tapak tepi tebal (efek ketebalan kepingan dam)
+        val baseDiscBrush = if (isRed) {
+            Brush.linearGradient(
+                colors = listOf(Color(0xFFFF5252), Color(0xFFC62828), Color(0xFF5D0808)),
+                start = Offset(center.x - r, center.y - r),
+                end = Offset(center.x + r, center.y + r)
+            )
+        } else {
+            Brush.linearGradient(
+                colors = listOf(Color(0xFF58606E), Color(0xFF1F232A), Color(0xFF050608)),
+                start = Offset(center.x - r, center.y - r),
+                end = Offset(center.x + r, center.y + r)
+            )
+        }
+        drawCircle(brush = baseDiscBrush, radius = r * 0.91f, center = center)
+
+        // 3. Cincin alur dalaman terukir
+        val innerBrush = if (isRed) {
+            Brush.radialGradient(
+                colors = listOf(Color(0xFFD32F2F), Color(0xFF8E1111)),
+                center = Offset(center.x - r * 0.16f, center.y - r * 0.16f),
+                radius = r * 0.85f
+            )
+        } else {
+            Brush.radialGradient(
+                colors = listOf(Color(0xFF343A46), Color(0xFF0E1014)),
+                center = Offset(center.x - r * 0.16f, center.y - r * 0.16f),
+                radius = r * 0.85f
+            )
+        }
+        drawCircle(brush = innerBrush, radius = r * 0.68f, center = center)
+
+        // Garis alur dalam berkilat
+        drawCircle(
+            color = if (isRed) Color(0x55FFCDD2) else Color(0x45E2E8F0),
+            radius = r * 0.68f,
+            center = center,
+            style = Stroke(width = (borderW * 0.48f).coerceAtLeast(1f))
+        )
+        drawCircle(
+            color = Color(0x44000000),
+            radius = r * 0.56f,
+            center = center,
+            style = Stroke(width = (borderW * 0.42f).coerceAtLeast(0.9f))
+        )
+
+        // 4. Kilauan kaca melengkung atas cakera (glossy reflection)
+        drawOval(
+            brush = Brush.verticalGradient(
+                colors = listOf(Color(0x70FFFFFF), Color(0x00FFFFFF)),
+                startY = center.y - r * 0.84f,
+                endY = center.y - r * 0.12f
+            ),
+            topLeft = Offset(center.x - r * 0.58f, center.y - r * 0.80f),
+            size = Size(r * 1.16f, r * 0.58f)
+        )
+
+        // 5. Rim luar metalik / emas bila dipilih
+        val rimBrush = if (isSelected) {
+            Brush.linearGradient(colors = listOf(Color(0xFFFFF59D), DamCrownGold, DamCrownDeepGold))
+        } else if (isRed) {
+            Brush.linearGradient(colors = listOf(Color(0xFFFFEBEE), Color(0xFFE57373), Color(0xFF8E1111)))
+        } else {
+            Brush.linearGradient(colors = listOf(Color(0xFFFFFFFF), Color(0xFFB0BEC5), Color(0xFF455A64)))
+        }
+        drawCircle(
+            brush = rimBrush,
+            radius = r * 0.91f,
+            center = center,
+            style = Stroke(width = if (isSelected) borderW * 1.35f else borderW)
+        )
+
+        // 6. Mahkota Haji (King) 3D Emas Berkilat
         if (piece.isKing) {
             val w = size.width
             val h = size.height
             val crownPath = Path().apply {
-                moveTo(w * 0.28f, h * 0.66f)
-                lineTo(w * 0.24f, h * 0.38f)
-                lineTo(w * 0.39f, h * 0.50f)
-                lineTo(w * 0.50f, h * 0.31f)
-                lineTo(w * 0.61f, h * 0.50f)
-                lineTo(w * 0.76f, h * 0.38f)
-                lineTo(w * 0.72f, h * 0.66f)
+                moveTo(w * 0.27f, h * 0.68f)
+                lineTo(w * 0.22f, h * 0.37f)
+                lineTo(w * 0.38f, h * 0.50f)
+                lineTo(w * 0.50f, h * 0.28f)
+                lineTo(w * 0.62f, h * 0.50f)
+                lineTo(w * 0.78f, h * 0.37f)
+                lineTo(w * 0.73f, h * 0.68f)
                 close()
             }
-            drawPath(crownPath, DamCrownGold, style = Fill)
+            val crownBrush = Brush.linearGradient(
+                colors = listOf(Color(0xFFFFF8E1), DamCrownGold, DamCrownDeepGold),
+                start = Offset(w * 0.22f, h * 0.28f),
+                end = Offset(w * 0.78f, h * 0.68f)
+            )
+            drawPath(crownPath, crownBrush, style = Fill)
             drawPath(
                 crownPath,
-                PureBlack,
+                Color(0xFF2B1B00),
                 style = Stroke(
-                    width = (w * 0.03f).coerceAtLeast(1f),
+                    width = (w * 0.032f).coerceAtLeast(1.1f),
                     cap = StrokeCap.Round,
                     join = StrokeJoin.Round
                 )
+            )
+            // Mutiara hujung mahkota
+            val tips = listOf(
+                Offset(w * 0.22f, h * 0.34f),
+                Offset(w * 0.50f, h * 0.25f),
+                Offset(w * 0.78f, h * 0.34f)
+            )
+            tips.forEach { pt ->
+                drawCircle(Color(0xFFFFF59D), radius = w * 0.038f, center = pt)
+                drawCircle(Color(0xFF2B1B00), radius = w * 0.038f, center = pt, style = Stroke(width = (w * 0.02f).coerceAtLeast(0.8f)))
+            }
+            // Jalur tapak mahkota
+            drawLine(
+                color = Color(0xFFFFF8E1),
+                start = Offset(w * 0.31f, h * 0.62f),
+                end = Offset(w * 0.69f, h * 0.62f),
+                strokeWidth = (w * 0.028f).coerceAtLeast(1f),
+                cap = StrokeCap.Round
             )
         }
     }
@@ -385,22 +634,28 @@ private fun DamPlayerBanner(
     piecesRemaining: Int,
     capturedCount: Int,
     rotate180: Boolean,
+    avatarId: Int?,
     onEditName: () -> Unit
 ) {
     val borderColor = if (isActiveTurn) {
-        if (color == DamColor.RED) DamPieceRedFill else PureWhite
+        if (color == DamColor.RED) DamPieceRedAccent else PureWhite
     } else {
-        BorderGray
+        GlossySilverBorder
     }
+    val shape = RoundedCornerShape(12.dp)
 
-    Card(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .rotate(if (rotate180) 180f else 0f)
-            .clickable { onEditName() },
-        colors = CardDefaults.cardColors(containerColor = CardSurface),
-        border = BorderStroke(if (isActiveTurn) 2.dp else 1.dp, borderColor),
-        shape = RoundedCornerShape(10.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(GlossyObsidianTop, GlossyObsidianBottom)
+                )
+            )
+            .border(if (isActiveTurn) 1.8.dp else 1.dp, borderColor, shape)
+            .clickable { onEditName() }
     ) {
         Row(
             modifier = Modifier
@@ -411,20 +666,22 @@ private fun DamPlayerBanner(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp),
                 modifier = Modifier.weight(1f)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(16.dp)
-                        .background(
-                            if (color == DamColor.RED) DamPieceRedFill else DamPieceBlackFill,
-                            CircleShape
-                        )
-                        .border(1.5.dp, PureWhite, CircleShape)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                if (avatarId != null) {
+                    DamAvatarBadge(avatarId = avatarId, size = 34.dp, highlighted = isActiveTurn)
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .background(
+                                if (color == DamColor.RED) DamPieceRedAccent else Color(0xFF161920),
+                                CircleShape
+                            )
+                            .border(1.2.dp, PureWhite, CircleShape),
+                        contentAlignment = Alignment.Center
+                    ) {
                         if (isBot) {
                             Icon(
                                 Icons.Default.SmartToy,
@@ -432,15 +689,20 @@ private fun DamPlayerBanner(
                                 tint = DamCrownGold,
                                 modifier = Modifier.size(16.dp)
                             )
-                            Spacer(modifier = Modifier.width(5.dp))
                         }
+                    }
+                }
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = name,
                             color = PureWhite,
                             fontWeight = FontWeight.Bold,
                             fontSize = 15.sp,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(
@@ -462,7 +724,7 @@ private fun DamPlayerBanner(
                 Box(
                     modifier = Modifier
                         .background(
-                            if (color == DamColor.RED) DamPieceRedFill else PureWhite,
+                            if (color == DamColor.RED) DamPieceRedAccent else PureWhite,
                             RoundedCornerShape(6.dp)
                         )
                         .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -491,8 +753,7 @@ private fun DamStatusText(uiState: DamUiState) {
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
         maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(vertical = 3.dp)
+        overflow = TextOverflow.Ellipsis
     )
 }
 
@@ -501,7 +762,7 @@ private fun DamInfoCard(uiState: DamUiState) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = DeepSurface),
-        border = BorderStroke(1.dp, BorderGray),
+        border = BorderStroke(1.dp, GlossySilverBorder),
         shape = RoundedCornerShape(10.dp)
     ) {
         Column(
@@ -563,7 +824,7 @@ private fun DamActionButtonsRow(
             enabled = canUndo,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Undo, contentDescription = "Undur", modifier = Modifier.size(18.dp))
@@ -573,7 +834,7 @@ private fun DamActionButtonsRow(
             enabled = !isGameOver,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Handshake, contentDescription = "Seri", modifier = Modifier.size(18.dp))
@@ -583,7 +844,7 @@ private fun DamActionButtonsRow(
             enabled = !isGameOver,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Flag, contentDescription = "Menyerah", modifier = Modifier.size(18.dp))
@@ -592,7 +853,7 @@ private fun DamActionButtonsRow(
             onClick = onSettings,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Settings, contentDescription = "Tetapan Dam", modifier = Modifier.size(18.dp))
@@ -673,7 +934,6 @@ private fun DamSettingsDialog(
         title = { Text("Tetapan Dam", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Suis Lawan Bot Offline
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -724,7 +984,6 @@ private fun DamSettingsDialog(
 
                 HorizontalDivider(color = BorderGray)
 
-                // Saiz Papan
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Saiz Papan (Tukar = Mula Baru)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(
@@ -753,7 +1012,6 @@ private fun DamSettingsDialog(
                     }
                 }
 
-                // Gerak Haji
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Gerak Buah Haji (King)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Row(

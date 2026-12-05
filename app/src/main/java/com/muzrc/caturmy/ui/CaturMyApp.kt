@@ -105,6 +105,10 @@ import com.muzrc.caturmy.chess.GameStatus
 import com.muzrc.caturmy.chess.PieceColor
 import com.muzrc.caturmy.chess.PieceType
 import com.muzrc.caturmy.dam.DamGameScreen
+import com.muzrc.caturmy.dam.DamProfileLobbyScreen
+import com.muzrc.caturmy.dam.DamProfileSelectScreen
+import com.muzrc.caturmy.dam.DamScreenPhase
+import com.muzrc.caturmy.dam.DamUiState
 import com.muzrc.caturmy.dam.DamViewModel
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
@@ -238,15 +242,17 @@ fun CaturMyApp(
                     activeGame = activeGame,
                     onSelectGame = { chosen ->
                         activeGame = chosen
-                        if (chosen == ActiveGame.CHESS) {
-                            viewModel.openProfileSelector()
+                        when (chosen) {
+                            ActiveGame.CHESS -> viewModel.openProfileSelector()
+                            ActiveGame.DAM -> damViewModel.openProfileSelector()
+                            else -> Unit
                         }
                         selectedTab = 1
                     }
                 )
                 1 -> when (activeGame) {
                     ActiveGame.CHESS -> ChessModuleHost(uiState = uiState, viewModel = viewModel)
-                    ActiveGame.DAM -> DamGameScreen(uiState = damState, viewModel = damViewModel)
+                    ActiveGame.DAM -> DamModuleHost(uiState = damState, viewModel = damViewModel)
                     ActiveGame.SNAKES -> SnakesGameScreen(
                         uiState = snakesState,
                         storedNames = snakesViewModel.getStoredNames(),
@@ -320,6 +326,35 @@ private fun ChessModuleHost(uiState: ChessUiState, viewModel: ChessViewModel) {
 }
 
 @Composable
+private fun DamModuleHost(uiState: DamUiState, viewModel: DamViewModel) {
+    when (uiState.screenPhase) {
+        DamScreenPhase.SELECT_PROFILE -> DamProfileSelectScreen(
+            uiState = uiState,
+            onSelectProfile = { viewModel.selectProfile(it) },
+            onCreateProfile = { name, avatarId -> viewModel.createProfile(name, avatarId, openLobbyImmediately = true) },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onDeleteProfile = { viewModel.deleteProfile(it) }
+        )
+        DamScreenPhase.PROFILE_LOBBY -> DamProfileLobbyScreen(
+            uiState = uiState,
+            onBackToProfiles = { viewModel.openProfileSelector() },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onUpdateDamOptions = { size, flying, tabletop, hints, bot, diff ->
+                viewModel.updateDamOptions(size, flying, tabletop, hints, bot, diff)
+            },
+            onSaveBlackName = { black -> viewModel.savePlayerNames(uiState.activeProfile.name, black) },
+            onStartNewGame = { viewModel.startFreshMatchFromLobby() },
+            onResumeGame = { viewModel.resumeMatchFromLobby() },
+            onClaimAchievement = { viewModel.claimAchievement(it) }
+        )
+        DamScreenPhase.PLAYING -> DamGameScreen(
+            uiState = uiState,
+            viewModel = viewModel
+        )
+    }
+}
+
+@Composable
 private fun GamesLobbyScreen(
     activeGame: ActiveGame,
     onSelectGame: (ActiveGame) -> Unit
@@ -353,7 +388,7 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Dam Merah & Hitam",
-            subtitle = "2P & Vs Bot Offline • 8x8 / 10x10 / 12x12 • Wajib Makan",
+            subtitle = "Profil, Pingat & Pencapaian • Papan Merah/Hitam Glossy • 8x8 / 10x10 / 12x12",
             badge = "2P / Bot",
             icon = Icons.Default.RadioButtonChecked,
             accentColor = Color(0xFFD92626),

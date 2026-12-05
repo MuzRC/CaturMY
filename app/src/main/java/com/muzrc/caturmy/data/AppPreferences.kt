@@ -4,6 +4,9 @@ import android.content.Context
 import com.muzrc.caturmy.chess.ChessAchievementRecord
 import com.muzrc.caturmy.chess.ChessProfileData
 import com.muzrc.caturmy.chess.ChessProgression
+import com.muzrc.caturmy.dam.DamAchievementRecord
+import com.muzrc.caturmy.dam.DamProfileData
+import com.muzrc.caturmy.dam.DamProgression
 import com.muzrc.caturmy.fighting.StickmanAchievementRecord
 import com.muzrc.caturmy.fighting.StickmanProfileData
 import com.muzrc.caturmy.mario.MarioPower
@@ -278,6 +281,108 @@ class AppPreferences(context: Context) {
 
     fun saveActiveChessProfileId(id: String) {
         prefs.edit().putString("chess_active_profile_id", id).apply()
+    }
+
+    fun loadDamProfiles(defaultName: String = "Pemain Merah"): List<DamProfileData> {
+        val fallbackName = defaultName.trim().ifEmpty { "Pemain Merah" }
+        val raw = prefs.getString("dam_profiles_json", null)
+        if (raw.isNullOrBlank()) {
+            return listOf(DamProfileData(id = "dam_default_1", name = fallbackName, avatarId = 0))
+        }
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<DamProfileData>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val achMap = mutableMapOf<String, DamAchievementRecord>()
+                val achObj = o.optJSONObject("achievements")
+                if (achObj != null) {
+                    val keys = achObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = achObj.optJSONObject(k)
+                        if (item != null) {
+                            achMap[k] = DamAchievementRecord(
+                                unlocked = item.optBoolean("unlocked", false),
+                                claimed = item.optBoolean("claimed", false),
+                                claimedAt = item.optLong("claimedAt", 0L)
+                            )
+                        }
+                    }
+                }
+                val profile = DamProfileData(
+                    id = o.optString("id", "dam_p_$i").ifBlank { "dam_p_$i" },
+                    name = o.optString("name", fallbackName).ifBlank { fallbackName },
+                    avatarId = o.optInt("avatarId", 0),
+                    wins = o.optInt("wins", 0).coerceAtLeast(0),
+                    losses = o.optInt("losses", 0).coerceAtLeast(0),
+                    draws = o.optInt("draws", 0).coerceAtLeast(0),
+                    currentWinStreak = o.optInt("currentWinStreak", 0).coerceAtLeast(0),
+                    bestWinStreak = o.optInt("bestWinStreak", 0).coerceAtLeast(0),
+                    botEasyWins = o.optInt("botEasyWins", 0).coerceAtLeast(0),
+                    botMediumWins = o.optInt("botMediumWins", 0).coerceAtLeast(0),
+                    botHardWins = o.optInt("botHardWins", 0).coerceAtLeast(0),
+                    kingsPromoted = o.optInt("kingsPromoted", 0).coerceAtLeast(0),
+                    totalCaptures = o.optInt("totalCaptures", 0).coerceAtLeast(0),
+                    bestChainCapture = o.optInt("bestChainCapture", 0).coerceAtLeast(0),
+                    wins8x8 = o.optInt("wins8x8", 0).coerceAtLeast(0),
+                    wins10x10 = o.optInt("wins10x10", 0).coerceAtLeast(0),
+                    wins12x12 = o.optInt("wins12x12", 0).coerceAtLeast(0),
+                    achievements = achMap
+                )
+                list.add(DamProgression.evaluateAchievements(profile))
+            }
+            if (list.isEmpty()) {
+                listOf(DamProfileData(id = "dam_default_1", name = fallbackName, avatarId = 0))
+            } else {
+                list
+            }
+        } catch (_: Exception) {
+            listOf(DamProfileData(id = "dam_default_1", name = fallbackName, avatarId = 0))
+        }
+    }
+
+    fun saveDamProfiles(profiles: List<DamProfileData>) {
+        val arr = JSONArray()
+        for (p in profiles) {
+            val o = JSONObject()
+            o.put("id", p.id)
+            o.put("name", p.name.trim().ifEmpty { "Pemain Dam" })
+            o.put("avatarId", p.avatarId)
+            o.put("wins", p.wins)
+            o.put("losses", p.losses)
+            o.put("draws", p.draws)
+            o.put("currentWinStreak", p.currentWinStreak)
+            o.put("bestWinStreak", p.bestWinStreak)
+            o.put("botEasyWins", p.botEasyWins)
+            o.put("botMediumWins", p.botMediumWins)
+            o.put("botHardWins", p.botHardWins)
+            o.put("kingsPromoted", p.kingsPromoted)
+            o.put("totalCaptures", p.totalCaptures)
+            o.put("bestChainCapture", p.bestChainCapture)
+            o.put("wins8x8", p.wins8x8)
+            o.put("wins10x10", p.wins10x10)
+            o.put("wins12x12", p.wins12x12)
+            val achObj = JSONObject()
+            for ((k, rec) in p.achievements) {
+                val item = JSONObject()
+                item.put("unlocked", rec.unlocked)
+                item.put("claimed", rec.claimed)
+                item.put("claimedAt", rec.claimedAt)
+                achObj.put(k, item)
+            }
+            o.put("achievements", achObj)
+            arr.put(o)
+        }
+        prefs.edit().putString("dam_profiles_json", arr.toString()).apply()
+    }
+
+    fun loadActiveDamProfileId(): String {
+        return prefs.getString("dam_active_profile_id", "dam_default_1") ?: "dam_default_1"
+    }
+
+    fun saveActiveDamProfileId(id: String) {
+        prefs.edit().putString("dam_active_profile_id", id).apply()
     }
 
     fun saveSnakesNamesAndBots(p1: String, p2: String, p3: String, p4: String, botMask: Int) {
