@@ -40,8 +40,8 @@ data class FighterInput(
  * Semua sudut diinterpolasi lembut (lerp) setiap bingkai supaya animasi licin 60fps.
  */
 data class FighterPose(
-    val torsoLean: Float = 8f,        // Condong badan ke depan (+) atau belakang (-)
-    val hipDrop: Float = 0.04f,       // Rendah kuda-kuda (nisbah tinggi badan)
+    val torsoLean: Float = 8f,
+    val hipDrop: Float = 0.04f,
     val frontUpperArm: Float = 42f,
     val frontForearm: Float = 112f,
     val backUpperArm: Float = -24f,
@@ -56,12 +56,12 @@ data class FighterPose(
 data class FighterState(
     val id: Int,
     val x: Float,
-    val y: Float, // Ketinggian di atas lantai (0f = atas lantai, positif = udara)
+    val y: Float,
     val vx: Float = 0f,
     val vy: Float = 0f,
-    val facing: Int = 1, // 1 = kanan, -1 = kiri
+    val facing: Int = 1,
     val hp: Int = 100,
-    val energy: Float = 25f, // 0f..100f
+    val energy: Float = 25f,
     val action: FighterAction = FighterAction.IDLE,
     val actionTimer: Float = 0f,
     val actionDuration: Float = 0f,
@@ -79,7 +79,7 @@ data class EnergyOrb(
     val id: Long,
     val ownerId: Int,
     val x: Float,
-    val y: Float, // Ketinggian dari lantai (sama sistem dengan fighter y)
+    val y: Float,
     val vx: Float,
     val color: Color,
     val life: Float = 2.2f
@@ -87,7 +87,7 @@ data class EnergyOrb(
 
 data class HitSpark(
     val x: Float,
-    val y: Float, // Ketinggian dari lantai
+    val y: Float,
     val vx: Float,
     val vy: Float,
     val color: Color,
@@ -103,8 +103,6 @@ data class StickmanUiState(
     val orbs: List<EnergyOrb> = emptyList(),
     val sparks: List<HitSpark> = emptyList(),
     val p1Name: String = "Pejuang Biru",
-    val p2Name: String = "Pejuang Merah",
-    val vsBot: Boolean = true,
     val botDifficulty: BotDifficulty = BotDifficulty.MEDIUM,
     val arenaTheme: ArenaTheme = ArenaTheme.DOJO,
     val roundNumber: Int = 1,

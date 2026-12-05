@@ -4,31 +4,29 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.SmartToy
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -36,8 +34,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -60,7 +56,6 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.withTransform
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -109,7 +104,7 @@ fun StickmanGameScreen(
         onDispose { viewModel.clearAllInputs() }
     }
 
-    val p2DisplayName = if (uiState.vsBot) "Bot (${uiState.botDifficulty.labelBm})" else uiState.p2Name
+    val botDisplayName = "Bot (${uiState.botDifficulty.labelBm})"
 
     BoxWithConstraints(
         modifier = Modifier
@@ -123,14 +118,16 @@ fun StickmanGameScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            // 1. HUD Atas: Bar Nyawa, Kuasa Khas & Tetapan
             StickmanHudBar(
                 uiState = uiState,
-                p2DisplayName = p2DisplayName,
-                onEditNames = { showNameDialog = true },
+                botDisplayName = botDisplayName,
+                onEditName = { showNameDialog = true },
                 onSettings = { showSettingsDialog = true },
                 onNewMatch = { viewModel.startNewMatch() }
             )
 
+            // 2. Arena Skrin Penuh + Kawalan Joystick & Butang Bulat Lut Sinar di Bawah Kiri & Kanan
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -143,10 +140,12 @@ fun StickmanGameScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
+                // Banner Pusingan / K.O. / Juara
                 uiState.bannerText?.let { banner ->
                     Column(
                         modifier = Modifier
-                            .align(Alignment.Center)
+                            .align(Alignment.TopCenter)
+                            .padding(top = if (isWide) 24.dp else 44.dp)
                             .background(Color(0xCC000000), RoundedCornerShape(12.dp))
                             .border(1.5.dp, SpecialGold, RoundedCornerShape(12.dp))
                             .padding(horizontal = 20.dp, vertical = 12.dp),
@@ -169,33 +168,39 @@ fun StickmanGameScreen(
                         }
                     }
                 }
-            }
 
-            if (uiState.vsBot) {
-                SinglePlayerControls(
-                    specialReady = uiState.p1.energy >= 100f,
-                    isWide = isWide,
-                    onInput = { viewModel.setP1Input(it) }
+                // Joystick 4 Arah di Bucu Bawah Kiri (Atas=Lompat, Bawah=Tunduk & Tepis, Kiri/Kanan=Gerak)
+                VirtualJoystickPad(
+                    size = if (isWide) 142.dp else 130.dp,
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(start = if (isWide) 22.dp else 12.dp, bottom = if (isWide) 16.dp else 12.dp),
+                    onDirectionChange = { left, right, up, down ->
+                        viewModel.setJoystickDirection(left, right, up, down)
+                    }
                 )
-            } else {
-                TwoPlayerControls(
-                    p1SpecialReady = uiState.p1.energy >= 100f,
-                    p2SpecialReady = uiState.p2.energy >= 100f,
+
+                // 3 Butang Bulat Aksi & Kuasa Khas di Bucu Bawah Kanan (Tumbuk, Tendang, ⚡ Kuasa)
+                FloatingActionButtonsCluster(
+                    energy = uiState.p1.energy,
                     isWide = isWide,
-                    onP1Input = { viewModel.setP1Input(it) },
-                    onP2Input = { viewModel.setP2Input(it) }
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(end = if (isWide) 22.dp else 12.dp, bottom = if (isWide) 16.dp else 12.dp),
+                    onPunch = { pressed -> viewModel.setActionInput { it.copy(punch = pressed) } },
+                    onKick = { pressed -> viewModel.setActionInput { it.copy(kick = pressed) } },
+                    onSpecial = { pressed -> viewModel.setActionInput { it.copy(special = pressed) } }
                 )
             }
         }
     }
 
     if (showNameDialog) {
-        StickmanNamesDialog(
-            p1Name = uiState.p1Name,
-            p2Name = uiState.p2Name,
+        StickmanNameDialog(
+            currentName = uiState.p1Name,
             onDismiss = { showNameDialog = false },
-            onSave = { n1, n2 ->
-                viewModel.saveNames(n1, n2)
+            onSave = { name ->
+                viewModel.savePlayerName(name)
                 showNameDialog = false
             }
         )
@@ -203,22 +208,277 @@ fun StickmanGameScreen(
 
     if (showSettingsDialog) {
         StickmanSettingsDialog(
-            vsBot = uiState.vsBot,
             botDifficulty = uiState.botDifficulty,
             arenaTheme = uiState.arenaTheme,
             onDismiss = { showSettingsDialog = false },
-            onUpdate = { vsBot, diff, arena ->
-                viewModel.updateOptions(vsBot, diff, arena)
+            onUpdate = { diff, arena ->
+                viewModel.updateOptions(diff, arena)
             }
         )
     }
 }
 
 @Composable
+private fun VirtualJoystickPad(
+    size: Dp,
+    modifier: Modifier = Modifier,
+    onDirectionChange: (left: Boolean, right: Boolean, up: Boolean, down: Boolean) -> Unit
+) {
+    var knobOffset by remember { mutableStateOf(Offset.Zero) }
+    var activeDir by remember { mutableStateOf("") }
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Box(
+            modifier = Modifier
+                .size(size)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                        val maxR = (minOf(this.size.width, this.size.height) / 2f) * 0.64f
+
+                        fun handlePos(pos: Offset) {
+                            val delta = pos - center
+                            val dist = hypot(delta.x.toDouble(), delta.y.toDouble()).toFloat()
+                            val clamped = if (dist > maxR && dist > 0.01f) {
+                                Offset(delta.x / dist * maxR, delta.y / dist * maxR)
+                            } else {
+                                delta
+                            }
+                            knobOffset = clamped
+                            val nx = if (maxR > 1f) clamped.x / maxR else 0f
+                            val ny = if (maxR > 1f) clamped.y / maxR else 0f
+
+                            val isLeft = nx < -0.26f
+                            val isRight = nx > 0.26f
+                            val isUp = ny < -0.36f
+                            val isDown = ny > 0.38f
+
+                            activeDir = when {
+                                isDown -> "TEPIS"
+                                isUp -> "LOMPAT"
+                                isLeft -> "UNDUR"
+                                isRight -> "MARA"
+                                else -> ""
+                            }
+                            onDirectionChange(isLeft, isRight, isUp, isDown)
+                        }
+
+                        handlePos(down.position)
+                        try {
+                            drag(down.id) { change ->
+                                change.consume()
+                                handlePos(change.position)
+                            }
+                        } finally {
+                            knobOffset = Offset.Zero
+                            activeDir = ""
+                            onDirectionChange(false, false, false, false)
+                        }
+                    }
+                }
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val center = Offset(this.size.width / 2f, this.size.height / 2f)
+                val baseR = minOf(this.size.width, this.size.height) / 2f - 4f
+                val knobR = baseR * 0.42f
+
+                // Tapak luar joystick lut sinar
+                drawCircle(color = Color(0x66000000), radius = baseR, center = center)
+                drawCircle(
+                    color = if (knobOffset != Offset.Zero) P1Cyan.copy(alpha = 0.85f) else Color(0x88FFFFFF),
+                    radius = baseR,
+                    center = center,
+                    style = Stroke(width = 3f)
+                )
+
+                // Penunjuk 4 arah (Atas, Bawah, Kiri, Kanan)
+                val arrowDist = baseR * 0.72f
+                val tri = baseR * 0.13f
+
+                // Atas (Lompat)
+                val upPath = Path().apply {
+                    moveTo(center.x, center.y - arrowDist - tri)
+                    lineTo(center.x - tri, center.y - arrowDist + tri * 0.6f)
+                    lineTo(center.x + tri, center.y - arrowDist + tri * 0.6f)
+                    close()
+                }
+                drawPath(upPath, Color(0xAA00E5FF))
+
+                // Bawah (Tunduk & Tepis)
+                val downPath = Path().apply {
+                    moveTo(center.x, center.y + arrowDist + tri)
+                    lineTo(center.x - tri, center.y + arrowDist - tri * 0.6f)
+                    lineTo(center.x + tri, center.y + arrowDist - tri * 0.6f)
+                    close()
+                }
+                drawPath(downPath, Color(0xAAFFD54F))
+
+                // Kiri
+                val leftPath = Path().apply {
+                    moveTo(center.x - arrowDist - tri, center.y)
+                    lineTo(center.x - arrowDist + tri * 0.6f, center.y - tri)
+                    lineTo(center.x - arrowDist + tri * 0.6f, center.y + tri)
+                    close()
+                }
+                drawPath(leftPath, Color(0x99FFFFFF))
+
+                // Kanan
+                val rightPath = Path().apply {
+                    moveTo(center.x + arrowDist + tri, center.y)
+                    lineTo(center.x + arrowDist - tri * 0.6f, center.y - tri)
+                    lineTo(center.x + arrowDist - tri * 0.6f, center.y + tri)
+                    close()
+                }
+                drawPath(rightPath, Color(0x99FFFFFF))
+
+                // Tombol tengah (thumb knob)
+                val knobCenter = center + knobOffset
+                drawCircle(color = Color(0x99101824), radius = knobR, center = knobCenter)
+                drawCircle(
+                    color = if (knobOffset != Offset.Zero) P1Cyan else Color(0xCCFFFFFF),
+                    radius = knobR,
+                    center = knobCenter,
+                    style = Stroke(width = 3.5f)
+                )
+                drawCircle(
+                    color = Color(0x5500E5FF),
+                    radius = knobR * 0.55f,
+                    center = knobCenter
+                )
+            }
+        }
+
+        Text(
+            text = if (activeDir.isNotEmpty()) activeDir else "▲ Lompat • ▼ Tepis",
+            color = Color(0xCCFFFFFF),
+            fontSize = 9.sp,
+            fontWeight = FontWeight.Bold
+        )
+    }
+}
+
+@Composable
+private fun FloatingActionButtonsCluster(
+    energy: Float,
+    isWide: Boolean,
+    modifier: Modifier = Modifier,
+    onPunch: (Boolean) -> Unit,
+    onKick: (Boolean) -> Unit,
+    onSpecial: (Boolean) -> Unit
+) {
+    val specialReady = energy >= 100f
+    val mainSize = if (isWide) 68.dp else 62.dp
+    val specialSize = if (isWide) 62.dp else 56.dp
+
+    Box(
+        modifier = modifier.size(if (isWide) 156.dp else 142.dp)
+    ) {
+        // Butang Kuasa Khas ⚡ (atas kanan)
+        CircularFightButton(
+            label = if (specialReady) "KUASA" else "${energy.toInt()}%",
+            showBolt = true,
+            accent = if (specialReady) SpecialGold else Color(0x8890CAF9),
+            filled = specialReady,
+            size = specialSize,
+            modifier = Modifier
+                .align(Alignment.TopEnd)
+                .offset(x = (-4).dp, y = 2.dp),
+            onHold = onSpecial
+        )
+
+        // Butang Tendang (bawah kiri dalam kluster kanan)
+        CircularFightButton(
+            label = "Tendang",
+            showBolt = false,
+            accent = Color(0xFFFF7043),
+            filled = false,
+            size = mainSize,
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .offset(x = 2.dp, y = (-12).dp),
+            onHold = onKick
+        )
+
+        // Butang Tumbuk (bawah kanan - paling dekat ibu jari)
+        CircularFightButton(
+            label = "Tumbuk",
+            showBolt = false,
+            accent = P1Cyan,
+            filled = false,
+            size = mainSize,
+            modifier = Modifier.align(Alignment.BottomEnd),
+            onHold = onPunch
+        )
+    }
+}
+
+@Composable
+private fun CircularFightButton(
+    label: String,
+    showBolt: Boolean,
+    accent: Color,
+    filled: Boolean,
+    size: Dp,
+    modifier: Modifier = Modifier,
+    onHold: (Boolean) -> Unit
+) {
+    var pressed by remember { mutableStateOf(false) }
+    val active = pressed || filled
+    val bgColor = if (active) accent.copy(alpha = 0.92f) else Color(0x88121620)
+    val textColor = if (active) PureBlack else PureWhite
+
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(bgColor, CircleShape)
+            .border(2.dp, accent, CircleShape)
+            .pointerInput(Unit) {
+                detectTapGestures(
+                    onPress = {
+                        pressed = true
+                        onHold(true)
+                        try {
+                            tryAwaitRelease()
+                        } finally {
+                            pressed = false
+                            onHold(false)
+                        }
+                    }
+                )
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            if (showBolt) {
+                Icon(
+                    imageVector = Icons.Default.Bolt,
+                    contentDescription = "Kuasa Khas",
+                    tint = if (active) PureBlack else accent,
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Text(
+                text = label,
+                color = textColor,
+                fontWeight = FontWeight.ExtraBold,
+                fontSize = if (showBolt) 9.sp else 11.sp,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
+    }
+}
+
+@Composable
 private fun StickmanHudBar(
     uiState: StickmanUiState,
-    p2DisplayName: String,
-    onEditNames: () -> Unit,
+    botDisplayName: String,
+    onEditName: () -> Unit,
     onSettings: () -> Unit,
     onNewMatch: () -> Unit
 ) {
@@ -240,7 +500,7 @@ private fun StickmanHudBar(
             isBot = false,
             alignRight = false,
             modifier = Modifier.weight(1f),
-            onClickName = onEditNames
+            onClickName = onEditName
         )
 
         Column(
@@ -277,15 +537,15 @@ private fun StickmanHudBar(
         }
 
         FighterHudColumn(
-            name = p2DisplayName,
+            name = botDisplayName,
             hp = uiState.p2.hp,
             energy = uiState.p2.energy,
             roundsWon = uiState.p2RoundsWon,
             color = P2Red,
-            isBot = uiState.vsBot,
+            isBot = true,
             alignRight = true,
             modifier = Modifier.weight(1f),
-            onClickName = if (uiState.vsBot) onSettings else onEditNames
+            onClickName = onSettings
         )
     }
 }
@@ -388,28 +648,29 @@ private fun StickmanArenaCanvas(
 ) {
     Canvas(modifier = modifier) {
         val sx = size.width / StickmanViewModel.WORLD_W
-        val floorPx = size.height * 0.84f
+        val isLandscape = size.width > size.height
+        // Lantai duduk kemas di atas zon kawalan lut sinar supaya watak tidak terlindung oleh ibu jari
+        val floorPx = if (isLandscape) size.height * 0.80f else size.height * 0.69f
 
-        // Skala SERAGAM berkadaran untuk watak — tidak lonjong di telefon potret & gagah besar di tab!
-        val fighterHeightPx = minOf(size.height * 0.45f, size.width * 0.43f)
+        val fighterHeightPx = if (isLandscape) {
+            minOf(size.height * 0.46f, size.width * 0.36f)
+        } else {
+            minOf(size.height * 0.38f, size.width * 0.48f)
+        }
         val unitY = fighterHeightPx / StickmanViewModel.FIGHTER_HEIGHT
 
         val shakeX = if (uiState.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * uiState.screenShake * unitY else 0f
         val shakeY = if (uiState.screenShake > 0.2f) (Random.nextFloat() * 2f - 1f) * uiState.screenShake * unitY else 0f
 
         withTransform({ translate(left = shakeX, top = shakeY) }) {
-            // 1. Latar Arena Berwarna Terperinci
             drawArenaBackground(uiState.arenaTheme, floorPx)
 
-            // 2. Bayang lembut atas lantai
             drawFighterShadow(uiState.p1, sx, floorPx, fighterHeightPx)
             drawFighterShadow(uiState.p2, sx, floorPx, fighterHeightPx)
 
-            // 3. Lukis Pejuang Bersendi Realistik (Gaya Shadow Fight)
             drawMartialFighter(uiState.p1, sx, unitY, floorPx, fighterHeightPx, uiState.timeSec)
             drawMartialFighter(uiState.p2, sx, unitY, floorPx, fighterHeightPx, uiState.timeSec)
 
-            // 4. Bebola Tenaga Kuasa Khas
             uiState.orbs.forEach { orb ->
                 val ox = orb.x * sx
                 val oy = floorPx - orb.y * unitY
@@ -419,7 +680,6 @@ private fun StickmanArenaCanvas(
                 drawCircle(PureWhite, radius = orbR * 0.68f, center = Offset(ox, oy))
             }
 
-            // 5. Zarah Percikan & Debu Lantai
             uiState.sparks.forEach { sp ->
                 val alpha = (sp.life / sp.maxLife).coerceIn(0f, 1f)
                 val px = sp.x * sx
@@ -444,14 +704,12 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
                 ),
                 size = Size(size.width, floorY)
             )
-            // Matahari senja besar + halo lembut
             val sunCenter = Offset(size.width * 0.50f, floorY * 0.54f)
             val sunR = minOf(size.width, floorY) * 0.25f
             drawCircle(Color(0x28FFE082), radius = sunR * 1.65f, center = sunCenter)
             drawCircle(Color(0x55FFD54F), radius = sunR * 1.22f, center = sunCenter)
             drawCircle(Color(0xFFFFF3C4), radius = sunR, center = sunCenter)
 
-            // Lapisan gunung jauh
             val farHills = Path().apply {
                 moveTo(0f, floorY)
                 lineTo(size.width * 0.16f, floorY * 0.68f)
@@ -464,7 +722,6 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
             }
             drawPath(farHills, Color(0xFF3C1642))
 
-            // Siluet bumbung Pagoda di sebelah kanan belakang
             val px = size.width * 0.82f
             val pw = size.width * 0.14f
             drawRect(Color(0xFF210B2C), Offset(px - pw * 0.35f, floorY * 0.64f), Size(pw * 0.7f, floorY * 0.36f))
@@ -476,20 +733,17 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
             }
             drawPath(roof1, Color(0xFF170720))
 
-            // Siluet buluh kiri
             for (i in 0..2) {
                 val bx = size.width * (0.06f + i * 0.045f)
                 drawLine(Color(0xAA170720), Offset(bx, floorY), Offset(bx - 12f, floorY * 0.18f), strokeWidth = 5f)
             }
 
-            // Kabus senja nipis di ufuk
             drawRect(
                 brush = Brush.verticalGradient(listOf(Color.Transparent, Color(0x44FFBA08))),
                 topLeft = Offset(0f, floorY * 0.78f),
                 size = Size(size.width, floorY * 0.22f)
             )
 
-            // Lantai kayu dojo dengan garisan papan perspektif
             drawRect(
                 brush = Brush.verticalGradient(listOf(Color(0xFF5C3416), Color(0xFF261206))),
                 topLeft = Offset(0f, floorY),
@@ -510,13 +764,11 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
                 ),
                 size = Size(size.width, floorY)
             )
-            // Bulan neon belakang
             drawCircle(
                 Color(0x33FF00AA),
                 radius = minOf(size.width, floorY) * 0.26f,
                 center = Offset(size.width * 0.5f, floorY * 0.45f)
             )
-            // Siluet bandar + tingkap neon
             val heights = listOf(0.42f, 0.62f, 0.36f, 0.70f, 0.50f, 0.66f, 0.44f, 0.58f, 0.46f, 0.64f)
             val bw = size.width / heights.size
             heights.forEachIndexed { idx, h ->
@@ -536,7 +788,6 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
                     wy += 16f
                 }
             }
-            // Lantai grid neon perspektif
             drawRect(
                 brush = Brush.verticalGradient(listOf(Color(0xFF1D0738), Color(0xFF070210))),
                 topLeft = Offset(0f, floorY),
@@ -557,13 +808,11 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
                 ),
                 size = Size(size.width, floorY)
             )
-            // Awan berlapis
             drawCircle(Color(0xCCFFFFFF), radius = size.width * 0.06f, center = Offset(size.width * 0.20f, floorY * 0.25f))
             drawCircle(Color(0xDDFFFFFF), radius = size.width * 0.08f, center = Offset(size.width * 0.26f, floorY * 0.23f))
             drawCircle(Color(0xCCFFFFFF), radius = size.width * 0.06f, center = Offset(size.width * 0.74f, floorY * 0.22f))
             drawCircle(Color(0xDDFFFFFF), radius = size.width * 0.075f, center = Offset(size.width * 0.80f, floorY * 0.20f))
 
-            // Gunung puncak bersalji
             val peak1 = Offset(size.width * 0.28f, floorY * 0.30f)
             val m1 = Path().apply {
                 moveTo(-size.width * 0.05f, floorY)
@@ -597,7 +846,6 @@ private fun DrawScope.drawArenaBackground(theme: ArenaTheme, floorY: Float) {
             drawPath(m2, Color(0xFF37474F))
             drawPath(snow2, Color(0xFFFFFFFF))
 
-            // Lantai tebing rumput & batu
             drawRect(
                 brush = Brush.verticalGradient(listOf(Color(0xFF2E7D32), Color(0xFF1B5E20))),
                 topLeft = Offset(0f, floorY),
@@ -620,10 +868,6 @@ private fun DrawScope.drawFighterShadow(f: FighterState, sx: Float, floorPx: Flo
     )
 }
 
-/**
- * Lukis watak pahlawan siluet seni bela diri bersendi penuh (bahu, siku, lengan, penumbuk,
- * badan berotot tirus, paha, lutut, betis, tapak kaki, mata bercahaya & headband berkibar).
- */
 private fun DrawScope.drawMartialFighter(
     f: FighterState,
     sx: Float,
@@ -638,7 +882,6 @@ private fun DrawScope.drawMartialFighter(
     val baseX = f.x * sx
     val baseY = floorPx - f.y * unitY
 
-    // Nisbah anatomi realistik berdasarkan tinggi badan seragam H
     val thighLen = H * 0.245f
     val shinLen = H * 0.235f
     val torsoLen = H * 0.305f
@@ -646,13 +889,11 @@ private fun DrawScope.drawMartialFighter(
     val forearmLen = H * 0.175f
     val headR = H * 0.088f
 
-    // Warna siluet gelap berbingkai cahaya warna pejuang (gaya Shadow Fight moden!)
     val accent = if (f.hurtFlash > 0f) PureWhite else f.color
     val bodyDark = if (f.hurtFlash > 0f) Color(0xFFE0F7FA) else Color(0xFF141824)
     val backDark = if (f.hurtFlash > 0f) Color(0xFFB2EBF2) else Color(0xFF0C0F18)
     val rimColor = accent.copy(alpha = 0.92f)
 
-    // Aura emas menyala bila Bar Kuasa Khas penuh (100%)
     if (f.energy >= 100f && f.action != FighterAction.KO) {
         val pulse = 1f + sin(timeSec * 8f) * 0.08f
         drawCircle(
@@ -674,11 +915,9 @@ private fun DrawScope.drawMartialFighter(
         )
     }
 
-    // Kedudukan pinggul (berdasarkan tinggi kaki & kuda-kuda)
     val hipY = baseY - (thighLen + shinLen) * (1f - pose.hipDrop).coerceIn(0.45f, 1.0f)
     val hip = Offset(baseX, hipY)
 
-    // Bahu & kepala berdasarkan sudut condong badan
     val leanRad = pose.torsoLean * (PI / 180.0)
     val shoulder = Offset(
         hip.x + (sin(leanRad) * torsoLen * dir).toFloat(),
@@ -694,19 +933,16 @@ private fun DrawScope.drawMartialFighter(
         neck.y - (cos(headRad) * headR * 1.05f).toFloat()
     )
 
-    // Sendi Kaki Belakang & Kaki Depan
     val backKnee = jointFrom(hip, thighLen, pose.backThigh)
     val backFoot = jointFrom(backKnee, shinLen, pose.backShin)
     val frontKnee = jointFrom(hip, thighLen, pose.frontThigh)
     val frontFoot = jointFrom(frontKnee, shinLen, pose.frontShin)
 
-    // Sendi Tangan Belakang & Tangan Depan
     val backElbow = jointFrom(shoulder, upperArmLen, pose.backUpperArm)
     val backHand = jointFrom(backElbow, forearmLen, pose.backForearm)
     val frontElbow = jointFrom(shoulder, upperArmLen, pose.frontUpperArm)
     val frontHand = jointFrom(frontElbow, forearmLen, pose.frontForearm)
 
-    // 1. Lapisan belakang: tangan belakang & kaki belakang (tona sedikit gelap untuk kedalaman 3D)
     drawTaperedSegment(shoulder, backElbow, H * 0.044f, H * 0.036f, backDark, rimColor.copy(alpha = 0.55f))
     drawTaperedSegment(backElbow, backHand, H * 0.036f, H * 0.028f, backDark, rimColor.copy(alpha = 0.55f))
     drawCircle(accent.copy(alpha = 0.7f), radius = H * 0.030f, center = backHand)
@@ -714,10 +950,8 @@ private fun DrawScope.drawMartialFighter(
     drawTaperedSegment(hip, backKnee, H * 0.058f, H * 0.044f, backDark, rimColor.copy(alpha = 0.55f))
     drawTaperedSegment(backKnee, backFoot, H * 0.043f, H * 0.030f, backDark, rimColor.copy(alpha = 0.55f))
 
-    // 2. Badan pahlawan berotot tirus (dada bidang -> pinggang kemas)
     drawTaperedSegment(shoulder, hip, H * 0.072f, H * 0.050f, bodyDark, rimColor)
 
-    // Tali pinggang seni bela diri + hujung berkibar
     val beltWave = sin(timeSec * 9f + f.id) * H * 0.03f
     drawLine(
         color = accent,
@@ -734,17 +968,13 @@ private fun DrawScope.drawMartialFighter(
         cap = StrokeCap.Round
     )
 
-    // 3. Kaki depan
     drawTaperedSegment(hip, frontKnee, H * 0.060f, H * 0.045f, bodyDark, rimColor)
     drawTaperedSegment(frontKnee, frontFoot, H * 0.044f, H * 0.031f, bodyDark, rimColor)
-    // Balutan buku lali bercahaya
     drawCircle(accent, radius = H * 0.028f, center = frontFoot)
 
-    // 4. Kepala + Headband berkibar (2 segmen beralun) + Mata Bercahaya Tajam
     drawCircle(bodyDark, radius = headR, center = headCenter)
     drawCircle(rimColor, radius = headR, center = headCenter, style = Stroke(width = (H * 0.016f).coerceAtLeast(2f)))
 
-    // Headband di dahi
     val bandY = headCenter.y - headR * 0.25f
     drawLine(
         color = accent,
@@ -753,7 +983,6 @@ private fun DrawScope.drawMartialFighter(
         strokeWidth = (headR * 0.34f).coerceAtLeast(3f),
         cap = StrokeCap.Round
     )
-    // Ekor headband berkibar dinamik
     val wave1 = sin(timeSec * 12f + f.id) * headR * 0.45f
     val wave2 = cos(timeSec * 11f + f.id) * headR * 0.60f
     val tailStart = Offset(headCenter.x - dir * headR * 0.88f, bandY)
@@ -762,7 +991,6 @@ private fun DrawScope.drawMartialFighter(
     drawLine(accent, tailStart, tailMid, strokeWidth = (headR * 0.24f).coerceAtLeast(2.5f), cap = StrokeCap.Round)
     drawLine(accent.copy(alpha = 0.8f), tailMid, tailEnd, strokeWidth = (headR * 0.16f).coerceAtLeast(2f), cap = StrokeCap.Round)
 
-    // Mata bercahaya tajam menghadap lawan
     if (f.action != FighterAction.KO) {
         val eyeCenter = Offset(headCenter.x + dir * headR * 0.44f, headCenter.y - headR * 0.04f)
         drawLine(
@@ -774,13 +1002,11 @@ private fun DrawScope.drawMartialFighter(
         )
     }
 
-    // 5. Tangan depan + Sarung Tangan / Penumbuk Bercahaya
     drawTaperedSegment(shoulder, frontElbow, H * 0.046f, H * 0.038f, bodyDark, rimColor)
     drawTaperedSegment(frontElbow, frontHand, H * 0.038f, H * 0.030f, bodyDark, rimColor)
     drawCircle(accent, radius = H * 0.036f, center = frontHand)
     drawCircle(PureWhite.copy(alpha = 0.65f), radius = H * 0.016f, center = frontHand)
 
-    // 6. Efek Libasan Cahaya (Motion Slash Arc) semasa Tumbuk / Tendang
     if (f.slashAlpha > 0.05f) {
         val a = f.slashAlpha.coerceIn(0f, 1f)
         if (f.slashIsKick) {
@@ -822,11 +1048,10 @@ private fun DrawScope.drawMartialFighter(
         }
     }
 
-    // 7. Efek Perisai Tenaga Melengkung semasa Tepis (Block)
     if (f.action == FighterAction.BLOCK) {
         val shieldX = shoulder.x + dir * H * 0.24f
         val shieldTop = headCenter.y - headR * 0.6f
-        val shieldBottom = baseY - H * 0.08f
+        val shieldBottom = baseY - H * 0.06f
         val shieldPath = Path().apply {
             moveTo(shieldX - dir * H * 0.05f, shieldTop)
             quadraticTo(
@@ -849,9 +1074,6 @@ private fun DrawScope.drawMartialFighter(
     }
 }
 
-/**
- * Lukis segmen anggota badan berotot tirus (dari radius startR ke endR) siap garisan tepi bercahaya.
- */
 private fun DrawScope.drawTaperedSegment(
     a: Offset,
     b: Offset,
@@ -889,324 +1111,29 @@ private fun DrawScope.drawTaperedSegment(
 }
 
 @Composable
-private fun SinglePlayerControls(
-    specialReady: Boolean,
-    isWide: Boolean,
-    onInput: ((FighterInput) -> FighterInput) -> Unit
-) {
-    val btnH = if (isWide) 48.dp else 44.dp
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CardSurface, RoundedCornerShape(12.dp))
-            .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        // Kiri: Pad Arah 2 Baris Kemas (Atas: Lompat, Bawah: Kiri & Kanan)
-        Column(
-            modifier = Modifier.weight(0.95f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            HoldActionButton(
-                icon = Icons.Default.ArrowUpward,
-                label = "Lompat",
-                accent = P1Cyan,
-                height = btnH,
-                modifier = Modifier.fillMaxWidth(),
-                onHold = { pressed -> onInput { it.copy(jump = pressed) } }
-            )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                HoldActionButton(
-                    icon = Icons.Default.ArrowBack,
-                    label = null,
-                    accent = PureWhite,
-                    height = btnH,
-                    modifier = Modifier.weight(1f),
-                    onHold = { pressed -> onInput { it.copy(left = pressed) } }
-                )
-                HoldActionButton(
-                    icon = Icons.Default.ArrowForward,
-                    label = null,
-                    accent = PureWhite,
-                    height = btnH,
-                    modifier = Modifier.weight(1f),
-                    onHold = { pressed -> onInput { it.copy(right = pressed) } }
-                )
-            }
-        }
-
-        // Kanan: Pad Aksi 2x2 Kemas (Tiada butang terpotong!)
-        Column(
-            modifier = Modifier.weight(1.15f),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                HoldActionButton(
-                    icon = Icons.Default.Shield,
-                    label = "Tepis",
-                    accent = Color(0xFFB0BEC5),
-                    height = btnH,
-                    modifier = Modifier.weight(1f),
-                    onHold = { pressed -> onInput { it.copy(block = pressed) } }
-                )
-                HoldActionButton(
-                    icon = Icons.Default.Bolt,
-                    label = "Kuasa",
-                    accent = if (specialReady) SpecialGold else BorderGray,
-                    filled = specialReady,
-                    height = btnH,
-                    modifier = Modifier.weight(1f),
-                    onHold = { pressed -> onInput { it.copy(special = pressed) } }
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                HoldActionButton(
-                    icon = null,
-                    label = "Tumbuk",
-                    accent = P1Cyan,
-                    height = btnH,
-                    modifier = Modifier.weight(1f),
-                    onHold = { pressed -> onInput { it.copy(punch = pressed) } }
-                )
-                HoldActionButton(
-                    icon = null,
-                    label = "Tendang",
-                    accent = Color(0xFFFF7043),
-                    height = btnH,
-                    modifier = Modifier.weight(1f),
-                    onHold = { pressed -> onInput { it.copy(kick = pressed) } }
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun TwoPlayerControls(
-    p1SpecialReady: Boolean,
-    p2SpecialReady: Boolean,
-    isWide: Boolean,
-    onP1Input: ((FighterInput) -> FighterInput) -> Unit,
-    onP2Input: ((FighterInput) -> FighterInput) -> Unit
-) {
-    val btnH = if (isWide) 46.dp else 40.dp
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(CardSurface, RoundedCornerShape(12.dp))
-            .border(1.dp, BorderGray, RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CompactFighterPad(
-            accent = P1Cyan,
-            specialReady = p1SpecialReady,
-            btnHeight = btnH,
-            modifier = Modifier.weight(1f),
-            onInput = onP1Input
-        )
-
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .height(btnH * 2)
-                .background(BorderGray)
-        )
-
-        CompactFighterPad(
-            accent = P2Red,
-            specialReady = p2SpecialReady,
-            btnHeight = btnH,
-            modifier = Modifier.weight(1f),
-            onInput = onP2Input
-        )
-    }
-}
-
-@Composable
-private fun CompactFighterPad(
-    accent: Color,
-    specialReady: Boolean,
-    btnHeight: Dp,
-    modifier: Modifier = Modifier,
-    onInput: ((FighterInput) -> FighterInput) -> Unit
-) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            HoldActionButton(
-                icon = Icons.Default.ArrowBack,
-                label = null,
-                accent = PureWhite,
-                height = btnHeight,
-                modifier = Modifier.weight(1f),
-                onHold = { p -> onInput { it.copy(left = p) } }
-            )
-            HoldActionButton(
-                icon = Icons.Default.ArrowUpward,
-                label = null,
-                accent = accent,
-                height = btnHeight,
-                modifier = Modifier.weight(1f),
-                onHold = { p -> onInput { it.copy(jump = p) } }
-            )
-            HoldActionButton(
-                icon = Icons.Default.ArrowForward,
-                label = null,
-                accent = PureWhite,
-                height = btnHeight,
-                modifier = Modifier.weight(1f),
-                onHold = { p -> onInput { it.copy(right = p) } }
-            )
-        }
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-            HoldActionButton(
-                icon = null,
-                label = "T",
-                accent = accent,
-                height = btnHeight,
-                modifier = Modifier.weight(1f),
-                onHold = { p -> onInput { it.copy(punch = p) } }
-            )
-            HoldActionButton(
-                icon = null,
-                label = "K",
-                accent = Color(0xFFFF7043),
-                height = btnHeight,
-                modifier = Modifier.weight(1f),
-                onHold = { p -> onInput { it.copy(kick = p) } }
-            )
-            HoldActionButton(
-                icon = Icons.Default.Shield,
-                label = null,
-                accent = Color(0xFFB0BEC5),
-                height = btnHeight,
-                modifier = Modifier.weight(1f),
-                onHold = { p -> onInput { it.copy(block = p) } }
-            )
-            HoldActionButton(
-                icon = Icons.Default.Bolt,
-                label = null,
-                accent = if (specialReady) SpecialGold else BorderGray,
-                filled = specialReady,
-                height = btnHeight,
-                modifier = Modifier.weight(1f),
-                onHold = { p -> onInput { it.copy(special = p) } }
-            )
-        }
-    }
-}
-
-@Composable
-private fun HoldActionButton(
-    icon: ImageVector?,
-    label: String?,
-    accent: Color,
-    height: Dp,
-    filled: Boolean = false,
-    modifier: Modifier = Modifier,
-    onHold: (Boolean) -> Unit
-) {
-    var pressed by remember { mutableStateOf(false) }
-    val active = pressed || filled
-    val bg = if (active) accent else DeepSurface
-    val contentTint = if (active) PureBlack else PureWhite
-    val iconTint = if (active) PureBlack else accent
-
-    Box(
-        modifier = modifier
-            .height(height)
-            .background(bg, RoundedCornerShape(10.dp))
-            .border(1.5.dp, accent, RoundedCornerShape(10.dp))
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onPress = {
-                        pressed = true
-                        onHold(true)
-                        try {
-                            tryAwaitRelease()
-                        } finally {
-                            pressed = false
-                            onHold(false)
-                        }
-                    }
-                )
-            }
-            .padding(horizontal = 6.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = label ?: "Aksi",
-                    tint = iconTint,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-            if (label != null) {
-                Text(
-                    text = label,
-                    color = contentTint,
-                    fontWeight = FontWeight.ExtraBold,
-                    fontSize = 12.sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun StickmanNamesDialog(
-    p1Name: String,
-    p2Name: String,
+private fun StickmanNameDialog(
+    currentName: String,
     onDismiss: () -> Unit,
-    onSave: (String, String) -> Unit
+    onSave: (String) -> Unit
 ) {
-    var n1 by remember { mutableStateOf(p1Name) }
-    var n2 by remember { mutableStateOf(p2Name) }
+    var name by remember { mutableStateOf(currentName) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = CardSurface,
-        title = { Text("Nama Pejuang (Laga Lidi)", color = PureWhite, fontWeight = FontWeight.Bold) },
+        title = { Text("Nama Pejuang Anda", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = n1,
-                    onValueChange = { n1 = it },
-                    label = { Text("Pemain 1 (Biru)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                OutlinedTextField(
-                    value = n2,
-                    onValueChange = { n2 = it },
-                    label = { Text("Pemain 2 (Merah)") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Nama Pejuang (Biru)") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
         },
         confirmButton = {
             Button(
-                onClick = { onSave(n1, n2) },
+                onClick = { onSave(name) },
                 colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
             ) {
                 Text("Simpan", fontWeight = FontWeight.Bold)
@@ -1222,11 +1149,10 @@ private fun StickmanNamesDialog(
 
 @Composable
 private fun StickmanSettingsDialog(
-    vsBot: Boolean,
     botDifficulty: BotDifficulty,
     arenaTheme: ArenaTheme,
     onDismiss: () -> Unit,
-    onUpdate: (Boolean, BotDifficulty, ArenaTheme) -> Unit
+    onUpdate: (BotDifficulty, ArenaTheme) -> Unit
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -1234,28 +1160,12 @@ private fun StickmanSettingsDialog(
         title = { Text("Tetapan Laga Lidi", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
+                // Tahap Bot (1P Lawan Bot Offline)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         Icon(Icons.Default.SmartToy, contentDescription = null, tint = SpecialGold, modifier = Modifier.size(18.dp))
-                        Text("Lawan Bot (Offline)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                        Text("Tahap Bot (Offline)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     }
-                    Switch(
-                        checked = vsBot,
-                        onCheckedChange = { onUpdate(it, botDifficulty, arenaTheme) },
-                        colors = SwitchDefaults.colors(
-                            checkedThumbColor = PureBlack,
-                            checkedTrackColor = PureWhite,
-                            uncheckedThumbColor = MutedText,
-                            uncheckedTrackColor = DeepSurface
-                        )
-                    )
-                }
-
-                if (vsBot) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -1267,8 +1177,8 @@ private fun StickmanSettingsDialog(
                                     .weight(1f)
                                     .background(if (selected) PureWhite else DeepSurface, RoundedCornerShape(6.dp))
                                     .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
-                                    .clickable { onUpdate(vsBot, diff, arenaTheme) }
-                                    .padding(vertical = 7.dp),
+                                    .clickable { onUpdate(diff, arenaTheme) }
+                                    .padding(vertical = 8.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -1280,16 +1190,11 @@ private fun StickmanSettingsDialog(
                             }
                         }
                     }
-                } else {
-                    Text(
-                        text = "Mod 2P: Kiri untuk Pemain 1, Kanan untuk Pemain 2 (T = Tumbuk, K = Tendang).",
-                        color = MutedText,
-                        fontSize = 11.sp
-                    )
                 }
 
                 HorizontalDivider(color = BorderGray)
 
+                // Pilihan Arena Berwarna
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text("Pilih Latar Arena", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     ArenaTheme.entries.forEach { theme ->
@@ -1299,7 +1204,7 @@ private fun StickmanSettingsDialog(
                                 .fillMaxWidth()
                                 .background(if (selected) PureWhite else DeepSurface, RoundedCornerShape(8.dp))
                                 .border(1.dp, BorderGray, RoundedCornerShape(8.dp))
-                                .clickable { onUpdate(vsBot, botDifficulty, theme) }
+                                .clickable { onUpdate(botDifficulty, theme) }
                                 .padding(horizontal = 12.dp, vertical = 9.dp)
                         ) {
                             Text(

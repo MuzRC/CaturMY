@@ -22,10 +22,10 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
 
     companion object {
         const val WORLD_W = 1000f
-        const val FIGHTER_HEIGHT = 220f // Unit tinggi maya untuk kiraan lompat, jarak & hitbox seragam
+        const val FIGHTER_HEIGHT = 220f
         private const val GRAVITY = 2200f
-        private const val JUMP_VEL = 790f
-        private const val MOVE_SPEED = 325f
+        private const val JUMP_VEL = 800f
+        private const val MOVE_SPEED = 335f
         private const val ORB_SPEED = 720f
     }
 
@@ -41,9 +41,8 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
     private val soundEngine = ChessSoundEngine(application)
 
     private var p1Input = FighterInput()
-    private var p2Input = FighterInput()
 
-    // Negeri taktikal Bot supaya tidak maju tumbuk membuta tuli
+    // Negeri taktikal Bot
     private var botTactic = BotTactic.FOOTSIES
     private var botDecisionTimer = 0f
     private var botTacticTimer = 0f
@@ -61,45 +60,42 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         val s = prefs.loadSettings()
         _uiState.value = StickmanUiState(
             p1Name = s.stickmanP1Name,
-            p2Name = s.stickmanP2Name,
-            vsBot = s.stickmanVsBot,
             botDifficulty = BotDifficulty.fromCode(s.stickmanBotLevel),
             arenaTheme = ArenaTheme.fromCode(s.stickmanArena)
         )
         startNewMatch()
     }
 
-    fun setP1Input(update: (FighterInput) -> FighterInput) {
-        p1Input = update(p1Input)
+    fun setJoystickDirection(left: Boolean, right: Boolean, jump: Boolean, crouchBlock: Boolean) {
+        p1Input = p1Input.copy(
+            left = left,
+            right = right,
+            jump = jump,
+            block = crouchBlock
+        )
     }
 
-    fun setP2Input(update: (FighterInput) -> FighterInput) {
-        p2Input = update(p2Input)
+    fun setActionInput(update: (FighterInput) -> FighterInput) {
+        p1Input = update(p1Input)
     }
 
     fun clearAllInputs() {
         p1Input = FighterInput()
-        p2Input = FighterInput()
     }
 
-    fun saveNames(p1: String, p2: String) {
-        prefs.saveStickmanNames(p1, p2)
+    fun savePlayerName(name: String) {
+        prefs.saveStickmanNames(name, "Bot")
         val s = prefs.loadSettings()
-        _uiState.update { it.copy(p1Name = s.stickmanP1Name, p2Name = s.stickmanP2Name) }
+        _uiState.update { it.copy(p1Name = s.stickmanP1Name) }
     }
 
-    fun updateOptions(vsBot: Boolean, difficulty: BotDifficulty, arena: ArenaTheme) {
-        val modeChanged = vsBot != _uiState.value.vsBot
-        prefs.saveStickmanOptions(vsBot, difficulty.code, arena.code)
+    fun updateOptions(difficulty: BotDifficulty, arena: ArenaTheme) {
+        prefs.saveStickmanOptions(true, difficulty.code, arena.code)
         _uiState.update {
             it.copy(
-                vsBot = vsBot,
                 botDifficulty = difficulty,
                 arenaTheme = arena
             )
-        }
-        if (modeChanged) {
-            startNewMatch()
         }
     }
 
@@ -196,11 +192,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             return
         }
 
-        val activeP2Input = if (cur.vsBot) {
-            computeTacticalBotInput(cur.p2, cur.p1, cur.orbs, cur.botDifficulty, dt)
-        } else {
-            p2Input
-        }
+        val activeP2Input = computeTacticalBotInput(cur.p2, cur.p1, cur.orbs, cur.botDifficulty, dt)
 
         val spawnedOrbs = mutableListOf<EnergyOrb>()
         val spawnedSparks = mutableListOf<HitSpark>()
@@ -224,7 +216,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Semak pukulan jarak dekat P1 -> P2
+        // Semak pukulan jarak dekat P1 -> Bot
         val hit1 = checkMeleeHit(f1, f2, settings.soundEnabled, settings.vibrationEnabled, spawnedSparks)
         f1 = hit1.first
         f2 = hit1.second
@@ -233,7 +225,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             hitsAdded++
         }
 
-        // Semak pukulan jarak dekat P2 -> P1
+        // Semak pukulan jarak dekat Bot -> P1
         val hit2 = checkMeleeHit(f2, f1, settings.soundEnabled, settings.vibrationEnabled, spawnedSparks)
         f2 = hit2.first
         f1 = hit2.second
@@ -242,7 +234,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             hitsAdded++
         }
 
-        // Bebola Kuasa Khas (y = ketinggian dari lantai)
+        // Bebola Kuasa Khas
         val survivingOrbs = mutableListOf<EnergyOrb>()
         for (orb in (cur.orbs + spawnedOrbs)) {
             val nx = orb.x + orb.vx * dt
@@ -265,7 +257,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             }
 
             val target = if (orb.ownerId == 1) f2 else f1
-            val targetMidY = target.y + FIGHTER_HEIGHT * 0.52f
+            val targetMidY = target.y + FIGHTER_HEIGHT * 0.50f
             val hitOrb = abs(nx - target.x) < 62f && abs(orb.y - targetMidY) < FIGHTER_HEIGHT * 0.48f
 
             if (hitOrb) {
@@ -275,7 +267,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                 val updatedTarget = target.copy(
                     hp = (target.hp - dmg).coerceAtLeast(0),
                     energy = (target.energy + 12f).coerceAtMost(100f),
-                    vx = knockDir * (if (blocked) 220f else 520f),
+                    vx = knockDir * (if (blocked) 210f else 520f),
                     vy = if (blocked) target.vy else 300f,
                     action = if (blocked) FighterAction.BLOCK else FighterAction.HURT,
                     actionTimer = if (blocked) 0.18f else 0.34f,
@@ -304,19 +296,19 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             if (f2.hp <= 0) f2 = f2.copy(action = FighterAction.KO, vx = -f2.facing * 240f)
 
             val matchOver = newP1Wins >= 2 || newP2Wins >= 2
-            val p2Label = if (cur.vsBot) "Bot (${cur.botDifficulty.labelBm})" else cur.p2Name
+            val botLabel = "Bot (${cur.botDifficulty.labelBm})"
             val banner = when {
                 matchOver && newP1Wins >= 2 -> "K.O.! ${cur.p1Name} JUARA!"
-                matchOver && newP2Wins >= 2 -> "K.O.! $p2Label JUARA!"
+                matchOver && newP2Wins >= 2 -> "K.O.! $botLabel JUARA!"
                 p1WonRound -> "K.O.! ${cur.p1Name} Menang R${cur.roundNumber}"
-                p2WonRound -> "K.O.! $p2Label Menang R${cur.roundNumber}"
+                p2WonRound -> "K.O.! $botLabel Menang R${cur.roundNumber}"
                 else -> "DOUBLE K.O.!"
             }
 
             if (matchOver) {
                 saveMatchHistory(
                     p1Name = cur.p1Name,
-                    p2Label = p2Label,
+                    botLabel = botLabel,
                     p1Wins = newP1Wins,
                     p2Wins = newP2Wins,
                     totalHits = cur.totalHitsLanded + hitsAdded,
@@ -440,15 +432,15 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                     slashIsKick = false
                     soundEngine.playFightWhoosh(soundOn)
                 }
-                input.block -> {
+                input.block && y <= 2f -> {
+                    // Tolak joystick ke BAWAH = Tunduk & Tepis
                     action = FighterAction.BLOCK
-                    vx *= (1f - dt * 10f).coerceIn(0f, 1f)
+                    vx *= (1f - dt * 11f).coerceIn(0f, 1f)
                 }
                 else -> {
                     val moveDir = (if (input.right) 1f else 0f) - (if (input.left) 1f else 0f)
                     val targetVx = moveDir * MOVE_SPEED
-                    // Pecutan & brek lembut supaya pergerakan rasa licin
-                    vx += (targetVx - vx) * (dt * 14f).coerceIn(0f, 1f)
+                    vx += (targetVx - vx) * (dt * 15f).coerceIn(0f, 1f)
 
                     if (abs(moveDir) > 0.1f) {
                         val walkingForward = (moveDir * facing) > 0f
@@ -489,12 +481,11 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // Kira gaya sasaran & interpolasi lembut (lerp) untuk animasi sendi licin 60fps
         val progress = if (actionDuration > 0f) (1f - (actionTimer / actionDuration)).coerceIn(0f, 1f) else 0f
         val targetPose = computeTargetPose(action, progress, walkPhase, idlePhase, vy)
         val blendSpeed = when (action) {
             FighterAction.PUNCH, FighterAction.KICK, FighterAction.SPECIAL -> 28f
-            FighterAction.HURT -> 24f
+            FighterAction.HURT, FighterAction.BLOCK -> 24f
             else -> 16f
         }
         val smoothPose = lerpPose(f.pose, targetPose, (dt * blendSpeed).coerceIn(0f, 1f))
@@ -575,7 +566,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             FighterAction.PUNCH -> when {
-                // Fasa 1: Tarik bahu (wind-up)
                 p < 0.25f -> FighterPose(
                     torsoLean = -4f,
                     hipDrop = 0.07f,
@@ -589,7 +579,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                     backShin = -18f,
                     headTilt = 2f
                 )
-                // Fasa 2: Hentam tumbukan penuh
                 p < 0.72f -> FighterPose(
                     torsoLean = 24f,
                     hipDrop = 0.08f,
@@ -603,7 +592,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                     backShin = -16f,
                     headTilt = 10f
                 )
-                // Fasa 3: Tarik balik
                 else -> FighterPose(
                     torsoLean = 12f,
                     hipDrop = 0.06f,
@@ -618,7 +606,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                 )
             }
             FighterAction.KICK -> when {
-                // Fasa 1: Angkat lutut
                 p < 0.24f -> FighterPose(
                     torsoLean = -10f,
                     hipDrop = 0.05f,
@@ -632,7 +619,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                     backShin = -12f,
                     headTilt = -4f
                 )
-                // Fasa 2: Tendangan tinggi padu
                 p < 0.72f -> FighterPose(
                     torsoLean = -24f,
                     hipDrop = 0.04f,
@@ -646,7 +632,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                     backShin = -8f,
                     headTilt = -10f
                 )
-                // Fasa 3: Turun kaki
                 else -> FighterPose(
                     torsoLean = 4f,
                     hipDrop = 0.06f,
@@ -660,18 +645,19 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                     backShin = -16f
                 )
             }
+            // Tunduk & Tepis (Bawah pada joystick) — kuda-kuda rendah & tangan rapat lindungi badan
             FighterAction.BLOCK -> FighterPose(
-                torsoLean = -6f,
-                hipDrop = 0.095f,
-                frontUpperArm = 58f,
-                frontForearm = 148f,
-                backUpperArm = 46f,
-                backForearm = 142f,
-                frontThigh = 32f,
-                frontShin = -24f,
-                backThigh = -30f,
-                backShin = -24f,
-                headTilt = 10f
+                torsoLean = 6f,
+                hipDrop = 0.21f,
+                frontUpperArm = 62f,
+                frontForearm = 152f,
+                backUpperArm = 50f,
+                backForearm = 146f,
+                frontThigh = 52f,
+                frontShin = -46f,
+                backThigh = -40f,
+                backShin = -44f,
+                headTilt = 12f
             )
             FighterAction.SPECIAL -> FighterPose(
                 torsoLean = 26f,
@@ -777,7 +763,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         val updatedDefender = defender.copy(
             hp = (defender.hp - damage).coerceAtLeast(0),
             energy = (defender.energy + if (blocked) 14f else 9f).coerceAtMost(100f),
-            vx = attacker.facing * (if (blocked) 160f else if (isKick) 410f else 245f),
+            vx = attacker.facing * (if (blocked) 150f else if (isKick) 410f else 245f),
             vy = if (!blocked && isKick) 210f else defender.vy,
             action = if (blocked) FighterAction.BLOCK else FighterAction.HURT,
             actionTimer = if (blocked) 0.16f else if (isKick) 0.28f else 0.20f,
@@ -802,10 +788,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         return Triple(updatedAttacker, updatedDefender, shake)
     }
 
-    /**
-     * Bot AI Taktikal: jaga jarak (footsies), undur lepas serang, tepis serangan pemain,
-     * lompat elak kuasa khas, dan buat kombo tumbuk -> tendang.
-     */
     private fun computeTacticalBotInput(
         bot: FighterState,
         player: FighterState,
@@ -829,7 +811,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         val towardsLeft = dx < 0f
         val towardsRight = dx > 0f
 
-        // 1. Reaksi segera terhadap bebola Kuasa Khas lawan yang sedang datang
         val incomingOrb = orbs.firstOrNull { it.ownerId == 1 && abs(it.x - bot.x) < 280f }
         if (incomingOrb != null) {
             val reactChance = when (difficulty) {
@@ -847,7 +828,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // 2. Jika pemain sedang menghayun pukulan di jarak dekat -> tepis atau lompat undur
         val playerAttacking = player.action == FighterAction.PUNCH || player.action == FighterAction.KICK
         if (playerAttacking && dist < 160f) {
             val defendChance = when (difficulty) {
@@ -867,7 +847,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // 3. Sambung kombo Tumbuk -> Tendang (untuk Sederhana & Susah)
         if (botTactic == BotTactic.COMBO_KICK_NEXT && dist < 150f && bot.action != FighterAction.PUNCH) {
             botTactic = BotTactic.RETREAT
             botTacticTimer = 0.45f
@@ -880,7 +859,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             return botCurrentInput
         }
 
-        // 4. Lepas Kuasa Khas bila penuh di jarak selesa
         if (bot.energy >= 100f && dist in 190f..780f && botAttackCooldown <= 0f) {
             val fireChance = when (difficulty) {
                 BotDifficulty.EASY -> 0.45f
@@ -896,7 +874,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // 5. Tukar taktik secara semula jadi bila pemasa taktik tamat
         if (botTacticTimer <= 0f) {
             val lowHp = bot.hp < 35
             val r = Random.nextFloat()
@@ -910,7 +887,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             botTacticTimer = Random.nextFloat() * 0.55f + 0.35f
         }
 
-        // 6. Serang bila dalam jarak & cooldown sedia (tidak spam tanpa henti!)
         if (dist < 142f && botAttackCooldown <= 0f && botTactic != BotTactic.RETREAT) {
             val atkRoll = Random.nextFloat()
             val comboChance = when (difficulty) {
@@ -951,7 +927,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             }
         }
 
-        // 7. Laksana pergerakan mengikut taktik semasa
         botCurrentInput = when (botTactic) {
             BotTactic.APPROACH -> {
                 val jumpIn = dist in 170f..270f && Random.nextFloat() < 0.14f
@@ -960,7 +935,6 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
             BotTactic.RETREAT -> {
                 val nearEdge = bot.x < 140f || bot.x > WORLD_W - 140f
                 if (nearEdge) {
-                    // Jangan tersepit di bucu — lompat melepasi pemain!
                     FighterInput(left = towardsLeft, right = towardsRight, jump = true)
                 } else {
                     FighterInput(left = !towardsLeft, right = !towardsRight)
@@ -970,7 +944,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                 when {
                     dist < 185f -> FighterInput(left = !towardsLeft, right = !towardsRight)
                     dist > 250f -> FighterInput(left = towardsLeft, right = towardsRight)
-                    else -> FighterInput() // Jaga jarak tenang
+                    else -> FighterInput()
                 }
             }
             BotTactic.DEFEND -> FighterInput(block = true)
@@ -1046,7 +1020,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
 
     private fun saveMatchHistory(
         p1Name: String,
-        p2Label: String,
+        botLabel: String,
         p1Wins: Int,
         p2Wins: Int,
         totalHits: Int,
@@ -1057,14 +1031,14 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         val resultText = if (p1Wins > p2Wins) {
             "$p1Name Menang ($p1Wins - $p2Wins) • $arenaLabel"
         } else {
-            "$p2Label Menang ($p2Wins - $p1Wins) • $arenaLabel"
+            "$botLabel Menang ($p2Wins - $p1Wins) • $arenaLabel"
         }
         prefs.addMatchRecord(
             MatchRecord(
                 id = System.currentTimeMillis(),
                 gameType = GameTypes.STICKMAN,
                 whiteName = p1Name,
-                blackName = p2Label,
+                blackName = botLabel,
                 resultText = resultText,
                 totalMoves = totalHits,
                 timestamp = System.currentTimeMillis()

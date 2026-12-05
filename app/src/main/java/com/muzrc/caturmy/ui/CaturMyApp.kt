@@ -322,8 +322,8 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Laga Lidi / Stickman Fight",
-            subtitle = "1P Vs Bot & 2P • 3 Arena Berwarna • Kuasa Khas ⚡ & Best of 3",
-            badge = "1-2P / Bot",
+            subtitle = "1P Vs Bot • Joystick 4 Arah • 3 Arena Berwarna & Kuasa Khas ⚡",
+            badge = "1P / Bot",
             icon = Icons.Default.SportsMma,
             accentColor = Color(0xFF00E5FF),
             isActive = activeGame == ActiveGame.STICKMAN,
