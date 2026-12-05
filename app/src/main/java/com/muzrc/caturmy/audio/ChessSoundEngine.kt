@@ -8,12 +8,17 @@ import android.os.Build
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import com.muzrc.caturmy.mario.MarioBgmStyle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.PI
+import kotlin.math.abs
 import kotlin.math.exp
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -21,6 +26,17 @@ class ChessSoundEngine(private val context: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val sampleRate = 22050
+
+    // Enjin Muzik Latar (BGM) 8-Bit 2 Saluran (Pulse + Triangle) untuk Super Mario
+    private val bgmLock = Any()
+    @Volatile
+    private var bgmRunning = false
+    @Volatile
+    private var currentBgmStyle: MarioBgmStyle? = null
+    @Volatile
+    private var currentBgmHurry = false
+    private var bgmJob: Job? = null
+    private var activeBgmTrack: AudioTrack? = null
 
     fun playMove(soundEnabled: Boolean, vibrationEnabled: Boolean) {
         if (soundEnabled) playPcm(generateWoodClick(baseFreq = 320.0, durationMs = 55, gain = 0.65))
@@ -118,7 +134,6 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(120L)
     }
 
-
     // Bunyi retro 8-bit khas Super Mario
     fun playMarioJump(soundEnabled: Boolean, vibrationEnabled: Boolean) {
         if (soundEnabled) playPcm(generateSlideDown(startFreq = 260.0, endFreq = 690.0, durationMs = 140, gain = 0.65))
@@ -165,6 +180,263 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(55L)
     }
 
+    fun playMarioLocked(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateWoodClick(baseFreq = 155.0, durationMs = 75, gain = 0.55))
+        if (vibrationEnabled) vibrate(18L)
+    }
+
+    // =========================================================================
+    // PENJANA MUZIK LATAR (BGM) 8-BIT SUPER MARIO (MODE_STREAM)
+    // =========================================================================
+    fun startMarioBgm(style: MarioBgmStyle, hurryUp: Boolean = false, enabled: Boolean = true) {
+        if (!enabled) {
+            stopMarioBgm()
+            return
+        }
+        synchronized(bgmLock) {
+            if (bgmRunning && currentBgmStyle == style && currentBgmHurry == hurryUp) {
+                return
+            }
+            stopMarioBgmLocked()
+            bgmRunning = true
+            currentBgmStyle = style
+            currentBgmHurry = hurryUp
+
+            bgmJob = scope.launch {
+                val pattern = buildMarioBgmPattern(style)
+                val baseStepMs = when (style) {
+                    MarioBgmStyle.OVERWORLD -> 132
+                    MarioBgmStyle.UNDERGROUND -> 142
+                    MarioBgmStyle.CASTLE -> 108
+                }
+                val stepMs = if (hurryUp) (baseStepMs * 0.78f).toInt().coerceAtLeast(70) else baseStepMs
+                val stepSamples = (sampleRate * stepMs) / 1000
+                val minBuf = AudioTrack.getMinBufferSize(
+                    sampleRate,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                )
+                val bufBytes = maxOf(minBuf, stepSamples * 4)
+
+                var track: AudioTrack? = null
+                try {
+                    track = AudioTrack.Builder()
+                        .setAudioAttributes(
+                            AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_GAME)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                                .build()
+                        )
+                        .setAudioFormat(
+                            AudioFormat.Builder()
+                                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                                .setSampleRate(sampleRate)
+                                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                                .build()
+                        )
+                        .setBufferSizeInBytes(bufBytes)
+                        .setTransferMode(AudioTrack.MODE_STREAM)
+                        .build()
+
+                    synchronized(bgmLock) {
+                        if (!bgmRunning) {
+                            try { track.release() } catch (_: Exception) {}
+                            return@launch
+                        }
+                        activeBgmTrack = track
+                    }
+
+                    track.play()
+
+                    val leadNotes = pattern.first
+                    val bassNotes = pattern.second
+                    val totalSteps = leadNotes.size
+                    val buffer = ShortArray(stepSamples)
+                    var stepIdx = 0
+                    var leadPhase = 0.0
+                    var bassPhase = 0.0
+                    val bgmGain = 0.24
+
+                    while (isActive && bgmRunning) {
+                        val leadMidi = leadNotes[stepIdx]
+                        val bassMidi = bassNotes[stepIdx]
+                        val leadFreq = midiToHz(leadMidi)
+                        val bassFreq = midiToHz(bassMidi)
+                        val leadInc = leadFreq / sampleRate
+                        val bassInc = bassFreq / sampleRate
+
+                        for (i in 0 until stepSamples) {
+                            val pos = i.toDouble() / stepSamples
+                            // Sampul tajam gaya NES (staccato halus tanpa bunyi 'pop')
+                            val env = when {
+                                pos < 0.05 -> pos / 0.05
+                                pos > 0.84 -> ((1.0 - pos) / 0.16).coerceAtLeast(0.0)
+                                else -> 1.0 - (pos * 0.22)
+                            }
+
+                            var mix = 0.0
+                            if (leadFreq > 0.0) {
+                                leadPhase += leadInc
+                                if (leadPhase >= 1.0) leadPhase -= 1.0
+                                // Gelombang Pulse 25% duty cycle (khas NES lead)
+                                val pulse = if (leadPhase < 0.25) 1.0 else -1.0
+                                mix += pulse * 0.62 * env
+                            } else {
+                                leadPhase = 0.0
+                            }
+
+                            if (bassFreq > 0.0) {
+                                bassPhase += bassInc
+                                if (bassPhase >= 1.0) bassPhase -= 1.0
+                                // Gelombang Triangle (khas NES bass)
+                                val tri = 4.0 * abs(bassPhase - 0.5) - 1.0
+                                mix += tri * 0.52 * (0.45 + 0.55 * env)
+                            } else {
+                                bassPhase = 0.0
+                            }
+
+                            val sample = (mix * bgmGain * Short.MAX_VALUE).toInt()
+                                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                            buffer[i] = sample.toShort()
+                        }
+
+                        if (!isActive || !bgmRunning) break
+                        val written = try {
+                            track.write(buffer, 0, buffer.size)
+                        } catch (_: Exception) {
+                            break
+                        }
+                        if (written < 0) break
+
+                        stepIdx = (stepIdx + 1) % totalSteps
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    synchronized(bgmLock) {
+                        if (activeBgmTrack === track) {
+                            activeBgmTrack = null
+                        }
+                    }
+                    try {
+                        track?.pause()
+                        track?.flush()
+                        track?.stop()
+                        track?.release()
+                    } catch (_: Exception) {
+                    }
+                }
+            }
+        }
+    }
+
+    fun stopMarioBgm() {
+        synchronized(bgmLock) {
+            stopMarioBgmLocked()
+        }
+    }
+
+    private fun stopMarioBgmLocked() {
+        bgmRunning = false
+        currentBgmStyle = null
+        currentBgmHurry = false
+        bgmJob?.cancel()
+        bgmJob = null
+        val t = activeBgmTrack
+        activeBgmTrack = null
+        if (t != null) {
+            try {
+                t.pause()
+                t.flush()
+                t.stop()
+                t.release()
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun midiToHz(midi: Int): Double {
+        if (midi <= 0) return 0.0
+        return 440.0 * 2.0.pow((midi - 69.0) / 12.0)
+    }
+
+    private fun buildMarioBgmPattern(style: MarioBgmStyle): Pair<IntArray, IntArray> {
+        return when (style) {
+            // Tema Klasik Overworld (Padang, Awan, Gurun, Salji)
+            MarioBgmStyle.OVERWORLD -> {
+                val lead = intArrayOf(
+                    // Intro ikonik
+                    76, 76, 0, 76, 0, 72, 76, 0, 79, 0, 0, 0, 67, 0, 0, 0,
+                    // Frasa A1
+                    72, 0, 0, 67, 0, 0, 64, 0, 0, 69, 0, 71, 0, 70, 69, 0,
+                    67, 76, 79, 81, 0, 77, 79, 0, 76, 0, 72, 74, 71, 0, 0, 0,
+                    // Frasa A2
+                    72, 0, 0, 67, 0, 0, 64, 0, 0, 69, 0, 71, 0, 70, 69, 0,
+                    67, 76, 79, 81, 0, 77, 79, 0, 76, 0, 72, 74, 71, 0, 0, 0,
+                    // Frasa B1
+                    0, 0, 79, 78, 77, 75, 0, 76, 0, 68, 69, 72, 0, 69, 72, 74,
+                    0, 0, 79, 78, 77, 75, 0, 76, 0, 84, 0, 84, 84, 0, 0, 0,
+                    // Frasa B2
+                    0, 0, 79, 78, 77, 75, 0, 76, 0, 68, 69, 72, 0, 69, 72, 74,
+                    0, 0, 75, 0, 0, 74, 0, 0, 72, 0, 0, 0, 0, 0, 0, 0
+                )
+                val bass = intArrayOf(
+                    // Bes Intro
+                    50, 50, 0, 50, 0, 50, 50, 0, 55, 0, 0, 0, 43, 0, 0, 0,
+                    // Bes A1
+                    48, 0, 0, 43, 0, 0, 48, 0, 0, 53, 0, 55, 0, 54, 53, 0,
+                    52, 60, 64, 65, 0, 62, 64, 0, 60, 0, 53, 55, 50, 0, 43, 0,
+                    // Bes A2
+                    48, 0, 0, 43, 0, 0, 48, 0, 0, 53, 0, 55, 0, 54, 53, 0,
+                    52, 60, 64, 65, 0, 62, 64, 0, 60, 0, 53, 55, 50, 0, 43, 0,
+                    // Bes B1
+                    48, 0, 0, 52, 0, 0, 55, 0, 53, 0, 0, 60, 0, 53, 0, 0,
+                    48, 0, 0, 52, 0, 0, 55, 0, 0, 55, 0, 55, 55, 0, 43, 0,
+                    // Bes B2
+                    48, 0, 0, 52, 0, 0, 55, 0, 53, 0, 0, 60, 0, 53, 0, 0,
+                    48, 0, 56, 0, 0, 58, 0, 0, 48, 0, 0, 55, 48, 0, 0, 0
+                )
+                lead to bass
+            }
+
+            // Tema Gua Bawah Tanah & Gua Kristal
+            MarioBgmStyle.UNDERGROUND -> {
+                val lead = intArrayOf(
+                    60, 72, 57, 69, 58, 70, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    60, 72, 57, 69, 58, 70, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    53, 65, 50, 62, 51, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+                    53, 65, 50, 62, 51, 63, 0, 0, 63, 62, 61, 60, 0, 63, 0, 62,
+                    60, 56, 55, 61, 60, 66, 65, 64, 70, 69, 68, 63, 59, 58, 57, 56,
+                    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+                )
+                val bass = intArrayOf(
+                    48, 60, 45, 57, 46, 58, 0, 0, 0, 0, 0, 0, 43, 0, 46, 0,
+                    48, 60, 45, 57, 46, 58, 0, 0, 0, 0, 0, 0, 43, 0, 46, 0,
+                    41, 53, 38, 50, 39, 51, 0, 0, 0, 0, 0, 0, 41, 0, 43, 0,
+                    41, 53, 38, 50, 39, 51, 0, 0, 51, 50, 49, 48, 0, 51, 0, 50,
+                    48, 44, 43, 49, 48, 54, 53, 52, 58, 57, 56, 51, 47, 46, 45, 44,
+                    43, 0, 0, 43, 0, 0, 46, 0, 48, 0, 0, 0, 43, 0, 0, 0
+                )
+                lead to bass
+            }
+
+            // Tema Kubu Lava & Istana Akhir (Laju & Tegang)
+            MarioBgmStyle.CASTLE -> {
+                val lead = intArrayOf(
+                    62, 61, 62, 60, 62, 61, 62, 60, 62, 61, 62, 64, 65, 64, 62, 61,
+                    63, 62, 63, 61, 63, 62, 63, 61, 63, 62, 63, 65, 66, 65, 63, 62,
+                    67, 66, 67, 65, 67, 66, 67, 65, 67, 66, 67, 69, 70, 69, 67, 66,
+                    69, 68, 69, 67, 69, 68, 69, 67, 74, 0, 73, 0, 72, 0, 69, 0
+                )
+                val bass = intArrayOf(
+                    50, 0, 45, 0, 50, 0, 45, 0, 50, 0, 45, 0, 53, 0, 52, 0,
+                    51, 0, 46, 0, 51, 0, 46, 0, 51, 0, 46, 0, 54, 0, 53, 0,
+                    55, 0, 50, 0, 55, 0, 50, 0, 55, 0, 50, 0, 58, 0, 57, 0,
+                    57, 0, 52, 0, 57, 0, 52, 0, 50, 0, 49, 0, 48, 0, 45, 0
+                )
+                lead to bass
+            }
+        }
+    }
 
     // Bunyi ceria khas Cabaran Matematik
     fun playMathCorrect(streak: Int, soundEnabled: Boolean, vibrationEnabled: Boolean) {

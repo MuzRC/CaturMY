@@ -42,6 +42,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     private var fireballCooldown = 0f
     private var nextEntityId = 1L
     private var historySavedForRun = false
+    private var bgmHurryActive = false
 
     private val _uiState = MutableStateFlow(MarioUiState())
     val uiState: StateFlow<MarioUiState> = _uiState.asStateFlow()
@@ -53,15 +54,50 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     private fun reloadFromPrefs() {
         val s = prefs.loadSettings()
         val save = prefs.loadMarioSave()
-        val bests = prefs.loadMarioBestScores()
+        val bests = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS)
+        var maxUnlocked = prefs.loadMarioMaxUnlockedLevel()
+        if (save.exists && save.levelIndex > maxUnlocked) {
+            maxUnlocked = prefs.unlockMarioLevel(save.levelIndex)
+        }
         _uiState.update {
             it.copy(
                 playerName = s.marioPlayerName,
                 controlScale = s.marioControlScale,
+                bgmEnabled = s.marioBgmEnabled,
+                maxUnlockedLevel = maxUnlocked,
                 savedGame = save,
                 bestScores = bests
             )
         }
+    }
+
+    private fun startBgmForCurrentLevel(hurryUp: Boolean = false) {
+        val cur = _uiState.value
+        val s = prefs.loadSettings()
+        val canPlay = cur.screenMode == MarioScreenMode.PLAYING &&
+            !cur.isPaused &&
+            !cur.isGameOver &&
+            !cur.isAllCleared &&
+            !cur.player.isDead &&
+            !cur.player.reachedFlag &&
+            s.soundEnabled &&
+            s.marioBgmEnabled
+        if (canPlay) {
+            bgmHurryActive = hurryUp
+            soundEngine.startMarioBgm(cur.levelDef.theme.bgmStyle, hurryUp = hurryUp, enabled = true)
+        } else {
+            bgmHurryActive = false
+            soundEngine.stopMarioBgm()
+        }
+    }
+
+    fun stopBgm() {
+        bgmHurryActive = false
+        soundEngine.stopMarioBgm()
+    }
+
+    fun isLevelUnlocked(levelIndex: Int): Boolean {
+        return levelIndex <= _uiState.value.maxUnlockedLevel
     }
 
     // =========================================================================
@@ -69,23 +105,30 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     // =========================================================================
     fun openMenu() {
         clearInput()
+        stopBgm()
         reloadFromPrefs()
         _uiState.update { it.copy(screenMode = MarioScreenMode.MENU, isPaused = false, saveNotice = null) }
     }
 
     fun openSelectLevel() {
+        clearInput()
+        stopBgm()
         reloadFromPrefs()
-        _uiState.update { it.copy(screenMode = MarioScreenMode.SELECT_LEVEL, saveNotice = null) }
+        _uiState.update { it.copy(screenMode = MarioScreenMode.SELECT_LEVEL, isPaused = false, saveNotice = null) }
     }
 
     fun openSaveGameScreen() {
+        clearInput()
+        stopBgm()
         reloadFromPrefs()
-        _uiState.update { it.copy(screenMode = MarioScreenMode.SAVE_GAME, saveNotice = null) }
+        _uiState.update { it.copy(screenMode = MarioScreenMode.SAVE_GAME, isPaused = false, saveNotice = null) }
     }
 
     fun openSettingsScreen() {
+        clearInput()
+        stopBgm()
         reloadFromPrefs()
-        _uiState.update { it.copy(screenMode = MarioScreenMode.SETTINGS, saveNotice = null) }
+        _uiState.update { it.copy(screenMode = MarioScreenMode.SETTINGS, isPaused = false, saveNotice = null) }
     }
 
     fun startOrContinueFromMenu() {
@@ -98,10 +141,26 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun startFreshGame(levelIndex: Int) {
+        val safeIdx = levelIndex.coerceIn(0, MarioLevels.allLevels.lastIndex)
+        val maxUnlocked = prefs.loadMarioMaxUnlockedLevel()
+        if (safeIdx > maxUnlocked) {
+            val s = prefs.loadSettings()
+            soundEngine.playMarioLocked(s.soundEnabled, s.vibrationEnabled)
+            val prevCode = MarioLevels.getLevel((safeIdx - 1).coerceAtLeast(0)).code
+            val targetCode = MarioLevels.getLevel(safeIdx).code
+            _uiState.update {
+                it.copy(
+                    maxUnlockedLevel = maxUnlocked,
+                    saveNotice = "World $targetCode masih terkunci! Tamatkan World $prevCode dahulu."
+                )
+            }
+            return
+        }
+
         clearInput()
         historySavedForRun = false
         loadLevelInternal(
-            levelIndex = levelIndex,
+            levelIndex = safeIdx,
             lives = 3,
             coins = 0,
             score = 0,
@@ -109,7 +168,16 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             spawnX = 2.5f,
             spawnY = 10.0f
         )
-        _uiState.update { it.copy(screenMode = MarioScreenMode.PLAYING, isPaused = false, isGameOver = false, isAllCleared = false) }
+        _uiState.update {
+            it.copy(
+                screenMode = MarioScreenMode.PLAYING,
+                isPaused = false,
+                isGameOver = false,
+                isAllCleared = false,
+                maxUnlockedLevel = maxUnlocked
+            )
+        }
+        startBgmForCurrentLevel(hurryUp = false)
     }
 
     fun loadSavedGame() {
@@ -118,10 +186,12 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             startFreshGame(0)
             return
         }
+        val safeIdx = save.levelIndex.coerceIn(0, MarioLevels.allLevels.lastIndex)
+        val syncedUnlocked = prefs.unlockMarioLevel(safeIdx)
         clearInput()
         historySavedForRun = false
         loadLevelInternal(
-            levelIndex = save.levelIndex,
+            levelIndex = safeIdx,
             lives = save.lives.coerceAtLeast(1),
             coins = save.coins.coerceAtLeast(0),
             score = save.score.coerceAtLeast(0),
@@ -135,10 +205,12 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 isPaused = false,
                 isGameOver = false,
                 isAllCleared = false,
-                statusBanner = "SIMPANAN DIMUAT • WORLD ${MarioLevels.getLevel(save.levelIndex).code}",
+                maxUnlockedLevel = syncedUnlocked,
+                statusBanner = "SIMPANAN DIMUAT • WORLD ${MarioLevels.getLevel(safeIdx).code}",
                 bannerTimer = 1.6f
             )
         }
+        startBgmForCurrentLevel(hurryUp = false)
     }
 
     fun saveCurrentProgress() {
@@ -160,7 +232,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 savedGame = data,
-                bestScores = prefs.loadMarioBestScores(),
+                bestScores = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS),
                 saveNotice = "Permainan berjaya disimpan! (World ${cur.levelDef.code} • Skor ${cur.score})"
             )
         }
@@ -171,27 +243,68 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update {
             it.copy(
                 savedGame = MarioSaveData(exists = false),
-                saveNotice = "Simpanan telah dipadam."
+                saveNotice = "Simpanan telah dipadam. Tahap terbuka kekal disimpan."
             )
         }
     }
 
-    fun saveMarioSettings(playerName: String, controlScale: Int) {
-        prefs.saveMarioOptions(playerName, controlScale)
+    fun resetUnlockedProgress() {
+        stopBgm()
+        prefs.resetMarioUnlockedProgress()
+        _uiState.update {
+            it.copy(
+                maxUnlockedLevel = 0,
+                savedGame = MarioSaveData(exists = false),
+                saveNotice = "Kemajuan tahap telah ditetapkan semula ke World 1-1."
+            )
+        }
+    }
+
+    fun saveMarioSettings(
+        playerName: String,
+        controlScale: Int,
+        bgmEnabled: Boolean = _uiState.value.bgmEnabled
+    ) {
+        prefs.saveMarioOptions(playerName, controlScale, bgmEnabled)
         val s = prefs.loadSettings()
         _uiState.update {
             it.copy(
                 playerName = s.marioPlayerName,
-                controlScale = s.marioControlScale
+                controlScale = s.marioControlScale,
+                bgmEnabled = s.marioBgmEnabled
             )
+        }
+        if (!s.marioBgmEnabled || !s.soundEnabled) {
+            stopBgm()
+        }
+    }
+
+    fun setBgmEnabled(enabled: Boolean) {
+        val s = prefs.loadSettings()
+        prefs.saveMarioOptions(s.marioPlayerName, s.marioControlScale, enabled)
+        _uiState.update { it.copy(bgmEnabled = enabled) }
+        if (!enabled) {
+            stopBgm()
+        } else {
+            val cur = _uiState.value
+            if (cur.screenMode == MarioScreenMode.PLAYING && !cur.isPaused) {
+                startBgmForCurrentLevel(hurryUp = cur.timeLeft < 60f)
+            }
         }
     }
 
     fun togglePause() {
         val cur = _uiState.value
         if (cur.screenMode != MarioScreenMode.PLAYING || cur.isGameOver || cur.isAllCleared) return
-        if (!cur.isPaused) clearInput()
-        _uiState.update { it.copy(isPaused = !it.isPaused, saveNotice = null) }
+        val nextPaused = !cur.isPaused
+        if (nextPaused) {
+            clearInput()
+            stopBgm()
+        }
+        _uiState.update { it.copy(isPaused = nextPaused, saveNotice = null) }
+        if (!nextPaused) {
+            startBgmForCurrentLevel(hurryUp = cur.timeLeft < 60f)
+        }
     }
 
     fun setInput(update: (MarioInput) -> MarioInput) {
@@ -211,22 +324,30 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         score: Int,
         power: MarioPower,
         spawnX: Float,
-        spawnY: Float
+        spawnY: Float,
+        customBanner: String? = null
     ) {
         val def = MarioLevels.getLevel(levelIndex)
+        val enemySpeed = ENEMY_WALK_SPEED * def.physics.enemySpeedScale
         val enemies = def.initialEnemies.map { (c, r, kind) ->
             MarioEnemy(
                 id = nextEntityId++,
                 kind = kind,
                 x = c.toFloat(),
                 y = r.toFloat(),
-                vx = -ENEMY_WALK_SPEED
+                vx = -enemySpeed
             )
         }
         val coinList = def.initialCoins.map { (c, r) -> MarioCoin(c, r, false) }
         val playerH = if (power == MarioPower.SMALL) 0.92f else 1.62f
         val safeY = minOf(spawnY, (MarioLevels.ROWS - 2).toFloat() - playerH)
+        val defaultBanner = if (def.physics.badgeLabel != "Fizik Klasik") {
+            "WORLD ${def.code} • ${def.title.uppercase()} (${def.physics.badgeLabel.uppercase()})"
+        } else {
+            "WORLD ${def.code} • ${def.title.uppercase()}"
+        }
 
+        bgmHurryActive = false
         _uiState.update { state ->
             state.copy(
                 currentLevelIndex = def.index,
@@ -247,16 +368,16 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 score = score,
                 coinCount = coins,
                 lives = lives,
-                timeLeft = 300f,
-                statusBanner = "WORLD ${def.code} • ${def.title.uppercase()}",
-                bannerTimer = 1.8f,
+                timeLeft = def.physics.timeLimitSeconds,
+                statusBanner = customBanner ?: defaultBanner,
+                bannerTimer = 2.0f,
                 saveNotice = null
             )
         }
     }
 
     // =========================================================================
-    // GELUNG SIMULASI 60FPS
+    // GELUNG SIMULASI 60FPS + FIZIK KHAS DUNIA
     // =========================================================================
     fun stepFrame(dtRaw: Float) {
         val cur = _uiState.value
@@ -268,6 +389,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         val settings = prefs.loadSettings()
         val sfx = settings.soundEnabled
         val vib = settings.vibrationEnabled
+        val phys = cur.levelDef.physics
 
         val nextAnimTime = cur.animTime + dt
         val nextBannerTimer = (cur.bannerTimer - dt).coerceAtLeast(0f)
@@ -321,14 +443,16 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         spawnX = 2.5f,
                         spawnY = 10.0f
                     )
+                    startBgmForCurrentLevel(hurryUp = false)
                 } else {
+                    stopBgm()
                     prefs.updateMarioBestScore(cur.currentLevelIndex, score)
                     saveRunToHistory(cur.playerName, score, cur.levelDef.code, clearedAll = false)
                     _uiState.update {
                         it.copy(
                             lives = 0,
                             isGameOver = true,
-                            bestScores = prefs.loadMarioBestScores(),
+                            bestScores = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS),
                             statusBanner = "GAME OVER • SKOR $score",
                             bannerTimer = 5f
                         )
@@ -347,7 +471,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // 2. Jika Mario sudah capai Tiang Bendera (gelongsor turun & menang tahap!)
+        // 2. Jika Mario sudah capai Tiang Bendera (gelongsor turun & buka tahap seterusnya!)
         if (p.reachedFlag) {
             val slideTimer = p.flagSlideTimer + dt
             val floorY = (MarioLevels.ROWS - 2).toFloat() - p.height
@@ -364,6 +488,11 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 prefs.updateMarioBestScore(cur.currentLevelIndex, score)
                 val nextLevel = cur.currentLevelIndex + 1
                 if (nextLevel < MarioLevels.allLevels.size) {
+                    val prevUnlocked = prefs.loadMarioMaxUnlockedLevel()
+                    val updatedMaxUnlocked = prefs.unlockMarioLevel(nextLevel)
+                    val newlyUnlocked = updatedMaxUnlocked > prevUnlocked
+                    val nextDef = MarioLevels.getLevel(nextLevel)
+
                     // Auto-save kemajuan tahap baharu
                     val autoSave = MarioSaveData(
                         exists = true,
@@ -384,18 +513,31 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         score = score,
                         power = p.power,
                         spawnX = 2.5f,
-                        spawnY = 10.0f
+                        spawnY = 10.0f,
+                        customBanner = if (newlyUnlocked) {
+                            "WORLD ${nextDef.code} TERBUKA! • ${nextDef.title.uppercase()}"
+                        } else {
+                            null
+                        }
                     )
-                    _uiState.update { it.copy(savedGame = autoSave, bestScores = prefs.loadMarioBestScores()) }
+                    _uiState.update {
+                        it.copy(
+                            savedGame = autoSave,
+                            maxUnlockedLevel = updatedMaxUnlocked,
+                            bestScores = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS)
+                        )
+                    }
+                    startBgmForCurrentLevel(hurryUp = false)
                 } else {
-                    // Semua 3 World Tamat!
-                    saveRunToHistory(cur.playerName, score, "1-3 (TAMAT)", clearedAll = true)
+                    // Semua 8 Tahap (World 1-1 hingga 2-4) Tamat!
+                    stopBgm()
+                    saveRunToHistory(cur.playerName, score, "${cur.levelDef.code} (TAMAT)", clearedAll = true)
                     _uiState.update {
                         it.copy(
                             score = score,
                             isAllCleared = true,
-                            bestScores = prefs.loadMarioBestScores(),
-                            statusBanner = "TAHNIAH! SEMUA TAHAP TAMAT!",
+                            bestScores = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS),
+                            statusBanner = "TAHNIAH! SEMUA 8 TAHAP TAMAT!",
                             bannerTimer = 6f
                         )
                     }
@@ -415,9 +557,13 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // 3. Pemasa Tahap
+        // 3. Pemasa Tahap + BGM Mod Cemas (Hurry Up < 60s)
         val nextTimeLeft = (cur.timeLeft - dt).coerceAtLeast(0f)
+        if (nextTimeLeft < 60f && !bgmHurryActive) {
+            startBgmForCurrentLevel(hurryUp = true)
+        }
         if (nextTimeLeft <= 0f) {
+            stopBgm()
             soundEngine.playMarioHurt(sfx, vib)
             _uiState.update {
                 it.copy(
@@ -430,7 +576,36 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // 4. Kawalan & Fizik Klasik Mario
+        // Kesan zarah persekitaran halus (Angin Gurun & Salji)
+        if (phys.windAccel != 0f && Random.nextFloat() < 0.24f) {
+            newParticles.add(
+                MarioParticle(
+                    x = cur.cameraX + 18f,
+                    y = 2.5f + Random.nextFloat() * 8.5f,
+                    vx = phys.windAccel * 2.4f,
+                    vy = -0.3f,
+                    colorArgb = 0xAAFFE082,
+                    size = 0.13f,
+                    life = 0.75f,
+                    maxLife = 0.75f
+                )
+            )
+        } else if (cur.levelDef.theme == MarioLevelTheme.SNOW_ICE && Random.nextFloat() < 0.22f) {
+            newParticles.add(
+                MarioParticle(
+                    x = cur.cameraX + Random.nextFloat() * 19f,
+                    y = 0.2f,
+                    vx = -0.9f,
+                    vy = 1.6f,
+                    colorArgb = 0xCCFFFFFF,
+                    size = 0.12f,
+                    life = 1.3f,
+                    maxLife = 1.3f
+                )
+            )
+        }
+
+        // 4. Kawalan & Fizik Klasik + Fizik Khas Dunia
         val justPressedJump = input.jumpHeld && !prevJumpHeld
         val justPressedRun = input.runHeld && !prevRunHeld
         prevJumpHeld = input.jumpHeld
@@ -443,34 +618,50 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         val maxSpeed = if (input.runHeld) RUN_MAX_SPEED else WALK_MAX_SPEED
         val moveDir = (if (input.right) 1f else 0f) - (if (input.left) 1f else 0f)
 
+        val groundAccelEff = ACCEL_GROUND * (0.45f + 0.55f * phys.frictionScale)
+        val groundFricEff = FRICTION_GROUND * phys.frictionScale
+        val skidDecelEff = SKID_DECEL * (0.35f + 0.65f * phys.frictionScale)
+
         if (moveDir != 0f) {
             val reversing = (moveDir > 0f && vx < -1.2f) || (moveDir < 0f && vx > 1.2f)
             if (reversing && p.onGround) {
                 isSkidding = true
-                vx += moveDir * SKID_DECEL * dt
-                if (Random.nextFloat() < 0.4f) {
+                vx += moveDir * skidDecelEff * dt
+                if (Random.nextFloat() < 0.45f) {
                     newParticles.add(
                         MarioParticle(
                             x = p.x + p.width / 2f,
                             y = p.y + p.height - 0.08f,
                             vx = -moveDir * 1.4f,
                             vy = -1.2f,
-                            colorArgb = 0xFFE0E0E0,
-                            size = 0.14f,
+                            colorArgb = if (cur.levelDef.theme == MarioLevelTheme.SNOW_ICE) 0xFFE1F5FE else 0xFFE0E0E0,
+                            size = 0.15f,
                             life = 0.25f,
                             maxLife = 0.25f
                         )
                     )
                 }
             } else {
-                val acc = if (p.onGround) ACCEL_GROUND else ACCEL_AIR
+                val acc = if (p.onGround) groundAccelEff else ACCEL_AIR
                 vx += moveDir * acc * dt
             }
             vx = vx.coerceIn(-maxSpeed, maxSpeed)
             facingRight = moveDir > 0f
         } else {
-            val dec = if (p.onGround) FRICTION_GROUND else 6.0f
+            val dec = if (p.onGround) groundFricEff else 6.0f
             if (abs(vx) <= dec * dt) vx = 0f else vx -= (if (vx > 0f) 1f else -1f) * dec * dt
+        }
+
+        // Angin Gurun (World 2-1): terasa bila melompat atau berlari, tanpa menolak pemain diam jatuh jurang
+        if (phys.windAccel != 0f) {
+            val windFactor = when {
+                !p.onGround -> 0.85f
+                moveDir != 0f || abs(vx) > 0.35f -> 0.38f
+                else -> 0f
+            }
+            if (windFactor > 0f) {
+                vx = (vx + phys.windAccel * windFactor * dt).coerceIn(-maxSpeed, maxSpeed)
+            }
         }
 
         // Lompat (tahan A untuk lompatan lebih tinggi!)
@@ -496,8 +687,9 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             soundEngine.playMarioFireball(sfx, vib)
         }
 
-        val activeGravity = if (vy < 0f && input.jumpHeld) GRAVITY_HOLD_JUMP else GRAVITY
-        vy = (vy + activeGravity * dt).coerceAtMost(MAX_FALL_SPEED)
+        val activeGravity = (if (vy < 0f && input.jumpHeld) GRAVITY_HOLD_JUMP else GRAVITY) * phys.gravityScale
+        val maxFallEff = MAX_FALL_SPEED * (0.85f + 0.15f * phys.gravityScale)
+        vy = (vy + activeGravity * dt).coerceAtMost(maxFallEff)
 
         // Gerak & perlanggaran paksi X
         var nx = (p.x + vx * dt).coerceAtLeast(0.2f)
@@ -598,6 +790,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
 
         // Jatuh ke dalam jurang / lava -> mati
         if (ny > MarioLevels.ROWS + 0.6f) {
+            stopBgm()
             soundEngine.playMarioHurt(sfx, vib)
             _uiState.update {
                 it.copy(
@@ -718,13 +911,11 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             var fy = fb.y + nvy * dt
             var fvy = nvy
 
-            // Langgar dinding -> letup halus
             val wallCol = floor(fx + 0.22f).toInt()
             if (isSolidTile(mutableTiles, floor(fy + 0.2f).toInt(), wallCol)) {
                 spawnFireSpark(fx, fy, newParticles)
                 continue
             }
-            // Melantun atas lantai
             val floorRow = floor(fy + 0.42f).toInt()
             if (fvy > 0f && isSolidTile(mutableTiles, floorRow, floor(fx + 0.2f).toInt())) {
                 fy = floorRow.toFloat() - 0.44f
@@ -732,7 +923,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
             if (fy > MarioLevels.ROWS + 1f) continue
 
-            // Langgar musuh -> musuh kalah!
             var hitEnemy = false
             for (i in enemies.indices) {
                 val e = enemies[i]
@@ -768,7 +958,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 continue
             }
 
-            // Aktifkan musuh bila hampir dengan skrin
             if (e.x < activeCamLeft || e.x > activeCamRight) continue
 
             var evx = e.vx
@@ -777,7 +966,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val eH = if (e.kind == EnemyKind.KOOPA && e.state == EnemyState.WALKING) 1.12f else 0.86f
             val eW = 0.82f
 
-            // Pusing balik bila langgar dinding/paip
             val sideCol = if (evx > 0f) floor(ex + eW).toInt() else floor(ex).toInt()
             if (isSolidTile(mutableTiles, floor(e.y + eH * 0.5f).toInt(), sideCol)) {
                 evx = -evx
@@ -796,7 +984,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 continue
             }
 
-            // Cengkerang Koopa meluncur rempuh musuh lain!
             if (e.state == EnemyState.SHELL_SLIDING) {
                 for (j in enemies.indices) {
                     if (i == j) continue
@@ -811,21 +998,18 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            e = e.copy(x = ex, y = ey, vx = evx, vy = evy, animPhase = e.animPhase + dt * 8f)
+            e = e.copy(x = ex, y = ey, vx = evx, vy = evy, animPhase = e.animPhase + dt * (8f * phys.enemySpeedScale))
 
-            // Semak sentuhan Mario dengan musuh ini
             val overlap = p.x + p.width > e.x + 0.06f && p.x < e.x + eW - 0.06f &&
                 p.y + p.height > e.y + 0.06f && p.y < e.y + eH
             if (overlap) {
                 val stomping = p.vy > 0.5f && (p.y + p.height - e.y) < (eH * 0.62f)
                 if (e.state == EnemyState.SHELL_IDLE) {
-                    // Tendang cengkerang Koopa!
                     val kickDir = if (p.x + p.width / 2f < e.x + eW / 2f) 1f else -1f
                     e = e.copy(state = EnemyState.SHELL_SLIDING, vx = kickDir * SHELL_SLIDE_SPEED, x = e.x + kickDir * 0.25f)
                     score += 100
                     soundEngine.playMarioStomp(sfx, vib)
                 } else if (stomping) {
-                    // Pijak kepala musuh!
                     p = p.copy(vy = -9.6f)
                     soundEngine.playMarioStomp(sfx, vib)
                     if (e.kind == EnemyKind.GOOMBA) {
@@ -835,7 +1019,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                             MarioParticle(e.x + 0.4f, e.y, 0f, -2.5f, 0xFFFFFFFF, 0.20f, 0.50f, 0.50f, textPopup = "+100")
                         )
                     } else {
-                        // Koopa masuk cengkerang
                         e = e.copy(state = EnemyState.SHELL_IDLE, vx = 0f, y = e.y + 0.24f)
                         score += 100
                         newParticles.add(
@@ -843,7 +1026,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                 } else if (p.invulnTimer <= 0f) {
-                    // Mario kena langgar musuh
                     if (p.power != MarioPower.SMALL) {
                         val oldH = p.height
                         val nextPower = MarioPower.SMALL
@@ -856,6 +1038,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         )
                         soundEngine.playMarioHurt(sfx, vib)
                     } else {
+                        stopBgm()
                         soundEngine.playMarioHurt(sfx, vib)
                         p = p.copy(isDead = true, vy = -12.0f, vx = 0f, deadTimer = 0f)
                     }
@@ -865,12 +1048,26 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             enemies[i] = e
         }
 
-        // 9. Semak Garisan Penamat (Tiang Bendera)
+        // 9. Semak Garisan Penamat (Tiang Bendera) -> Henti BGM & Buka Tahap Seterusnya!
         if (!p.isDead && p.x + p.width >= cur.levelDef.flagCol + 0.25f) {
+            stopBgm()
             val heightRatio = ((MarioLevels.ROWS - 3 - p.y) / 8f).coerceIn(0.15f, 1.0f)
             val flagBonus = (heightRatio * 2000).toInt()
             score += flagBonus
             soundEngine.playMarioStageClear(sfx, vib)
+
+            val nextLevelIdx = cur.currentLevelIndex + 1
+            val updatedUnlocked = if (nextLevelIdx < MarioLevels.allLevels.size) {
+                prefs.unlockMarioLevel(nextLevelIdx)
+            } else {
+                cur.maxUnlockedLevel
+            }
+            val unlockSuffix = if (nextLevelIdx < MarioLevels.allLevels.size && updatedUnlocked > cur.maxUnlockedLevel) {
+                " • WORLD ${MarioLevels.getLevel(nextLevelIdx).code} TERBUKA!"
+            } else {
+                ""
+            }
+
             newParticles.add(
                 MarioParticle(
                     x = cur.levelDef.flagCol.toFloat(),
@@ -905,7 +1102,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     lives = lives,
                     timeLeft = nextTimeLeft,
                     animTime = nextAnimTime,
-                    statusBanner = "TAHAP ${cur.levelDef.code} SELESAI! +$flagBonus",
+                    maxUnlockedLevel = updatedUnlocked,
+                    statusBanner = "TAHAP ${cur.levelDef.code} SELESAI! +$flagBonus$unlockSuffix",
                     bannerTimer = 2.2f
                 )
             }
@@ -967,6 +1165,11 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             MarioLevelTheme.OVERWORLD -> 0xFFD86C34
             MarioLevelTheme.UNDERGROUND -> 0xFF5C85D6
             MarioLevelTheme.LAVA_CASTLE -> 0xFF78909C
+            MarioLevelTheme.SKY_CLOUD -> 0xFFE3F2FD
+            MarioLevelTheme.DESERT_PYRAMID -> 0xFFE6B566
+            MarioLevelTheme.SNOW_ICE -> 0xFF81D4FA
+            MarioLevelTheme.CRYSTAL_CAVERN -> 0xFFAB47BC
+            MarioLevelTheme.FINAL_FORTRESS -> 0xFF455A64
         }
         val dirs = listOf(-3.2f to -9.5f, 3.2f to -9.5f, -2.1f to -6.5f, 2.1f to -6.5f)
         for ((vx, vy) in dirs) {
@@ -1000,6 +1203,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 val grav = when {
                     pt.textPopup != null -> 0f
                     pt.isCoinPop -> 26f
+                    pt.colorArgb == 0xAAFFE082 || pt.colorArgb == 0xCCFFFFFF -> 0f
                     else -> 28f
                 }
                 out.add(
@@ -1024,10 +1228,15 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 gameType = GameTypes.MARIO,
                 whiteName = playerName,
                 blackName = "World $worldLabel",
-                resultText = if (clearedAll) "Tamat Semua Tahap! • Skor $score" else "Game Over di World $worldLabel • Skor $score",
+                resultText = if (clearedAll) "Tamat Semua 8 Tahap! • Skor $score" else "Game Over di World $worldLabel • Skor $score",
                 totalMoves = score,
                 timestamp = System.currentTimeMillis()
             )
         )
+    }
+
+    override fun onCleared() {
+        stopBgm()
+        super.onCleared()
     }
 }

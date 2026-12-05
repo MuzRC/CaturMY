@@ -9,6 +9,7 @@ import com.muzrc.caturmy.dam.DamProfileData
 import com.muzrc.caturmy.dam.DamProgression
 import com.muzrc.caturmy.fighting.StickmanAchievementRecord
 import com.muzrc.caturmy.fighting.StickmanProfileData
+import com.muzrc.caturmy.mario.MarioLevels
 import com.muzrc.caturmy.mario.MarioPower
 import com.muzrc.caturmy.mario.MarioSaveData
 import com.muzrc.caturmy.math.MathAchievementRecord
@@ -67,6 +68,7 @@ data class AppSettings(
     // Super Mario
     val marioPlayerName: String = "Mario",
     val marioControlScale: Int = 1,
+    val marioBgmEnabled: Boolean = true,
     // Tetapan umum & Catur
     val timeControlMinutes: Int = 10,
     val tabletopMode: Boolean = true,
@@ -128,6 +130,7 @@ class AppPreferences(context: Context) {
             stickmanArena = prefs.getString("sm_arena", "DOJO") ?: "DOJO",
             marioPlayerName = prefs.getString("mario_player_name", "Mario") ?: "Mario",
             marioControlScale = prefs.getInt("mario_ctrl_scale", 1).coerceIn(0, 2),
+            marioBgmEnabled = prefs.getBoolean("mario_bgm_enabled", true),
             timeControlMinutes = prefs.getInt("time_minutes", 10),
             tabletopMode = prefs.getBoolean("tabletop_mode", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
@@ -168,6 +171,7 @@ class AppPreferences(context: Context) {
             .putString("sm_arena", s.stickmanArena)
             .putString("mario_player_name", s.marioPlayerName.trim().ifEmpty { "Mario" })
             .putInt("mario_ctrl_scale", s.marioControlScale.coerceIn(0, 2))
+            .putBoolean("mario_bgm_enabled", s.marioBgmEnabled)
             .putInt("time_minutes", s.timeControlMinutes)
             .putBoolean("tabletop_mode", s.tabletopMode)
             .putBoolean("sound_enabled", s.soundEnabled)
@@ -574,12 +578,17 @@ class AppPreferences(context: Context) {
         )
     }
 
-    fun saveMarioOptions(playerName: String, controlScale: Int) {
+    fun saveMarioOptions(
+        playerName: String,
+        controlScale: Int,
+        bgmEnabled: Boolean = loadSettings().marioBgmEnabled
+    ) {
         val current = loadSettings()
         saveSettings(
             current.copy(
                 marioPlayerName = playerName.trim().ifEmpty { "Mario" },
-                marioControlScale = controlScale.coerceIn(0, 2)
+                marioControlScale = controlScale.coerceIn(0, 2),
+                marioBgmEnabled = bgmEnabled
             )
         )
     }
@@ -591,7 +600,7 @@ class AppPreferences(context: Context) {
             if (!o.optBoolean("exists", false)) return MarioSaveData(exists = false)
             MarioSaveData(
                 exists = true,
-                levelIndex = o.optInt("levelIndex", 0).coerceIn(0, 2),
+                levelIndex = o.optInt("levelIndex", 0).coerceIn(0, MarioLevels.TOTAL_LEVELS - 1),
                 lives = o.optInt("lives", 3).coerceAtLeast(1),
                 coins = o.optInt("coins", 0).coerceAtLeast(0),
                 score = o.optInt("score", 0).coerceAtLeast(0),
@@ -608,7 +617,7 @@ class AppPreferences(context: Context) {
     fun saveMarioSave(data: MarioSaveData) {
         val o = JSONObject()
         o.put("exists", data.exists)
-        o.put("levelIndex", data.levelIndex)
+        o.put("levelIndex", data.levelIndex.coerceIn(0, MarioLevels.TOTAL_LEVELS - 1))
         o.put("lives", data.lives)
         o.put("coins", data.coins)
         o.put("score", data.score)
@@ -623,20 +632,41 @@ class AppPreferences(context: Context) {
         prefs.edit().remove("mario_save_json").apply()
     }
 
-    fun loadMarioBestScores(): List<Int> {
-        return listOf(
-            prefs.getInt("mario_best_0", 0),
-            prefs.getInt("mario_best_1", 0),
-            prefs.getInt("mario_best_2", 0)
-        )
+    fun loadMarioBestScores(totalLevels: Int = MarioLevels.TOTAL_LEVELS): List<Int> {
+        return List(totalLevels.coerceAtLeast(1)) { idx ->
+            prefs.getInt("mario_best_$idx", 0)
+        }
     }
 
     fun updateMarioBestScore(levelIndex: Int, score: Int) {
-        val key = "mario_best_${levelIndex.coerceIn(0, 2)}"
+        val safeIdx = levelIndex.coerceIn(0, MarioLevels.TOTAL_LEVELS - 1)
+        val key = "mario_best_$safeIdx"
         val prev = prefs.getInt(key, 0)
         if (score > prev) {
             prefs.edit().putInt(key, score).apply()
         }
+    }
+
+    fun loadMarioMaxUnlockedLevel(): Int {
+        return prefs.getInt("mario_max_unlocked_level", 0)
+            .coerceIn(0, MarioLevels.TOTAL_LEVELS - 1)
+    }
+
+    fun unlockMarioLevel(levelIndex: Int): Int {
+        val target = levelIndex.coerceIn(0, MarioLevels.TOTAL_LEVELS - 1)
+        val current = loadMarioMaxUnlockedLevel()
+        val nextMax = maxOf(current, target)
+        if (nextMax > current) {
+            prefs.edit().putInt("mario_max_unlocked_level", nextMax).apply()
+        }
+        return nextMax
+    }
+
+    fun resetMarioUnlockedProgress() {
+        prefs.edit()
+            .putInt("mario_max_unlocked_level", 0)
+            .remove("mario_save_json")
+            .apply()
     }
 
     fun loadStickmanProfiles(defaultName: String = "Pejuang Biru"): List<StickmanProfileData> {

@@ -18,11 +18,31 @@ enum class MarioPower(val code: String, val label: String) {
     }
 }
 
-enum class MarioLevelTheme {
+enum class MarioBgmStyle {
     OVERWORLD,
     UNDERGROUND,
-    LAVA_CASTLE
+    CASTLE
 }
+
+enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
+    OVERWORLD(MarioBgmStyle.OVERWORLD),
+    UNDERGROUND(MarioBgmStyle.UNDERGROUND),
+    LAVA_CASTLE(MarioBgmStyle.CASTLE),
+    SKY_CLOUD(MarioBgmStyle.OVERWORLD),
+    DESERT_PYRAMID(MarioBgmStyle.OVERWORLD),
+    SNOW_ICE(MarioBgmStyle.OVERWORLD),
+    CRYSTAL_CAVERN(MarioBgmStyle.UNDERGROUND),
+    FINAL_FORTRESS(MarioBgmStyle.CASTLE)
+}
+
+data class MarioLevelPhysics(
+    val gravityScale: Float = 1.0f,
+    val frictionScale: Float = 1.0f,
+    val windAccel: Float = 0f,
+    val enemySpeedScale: Float = 1.0f,
+    val timeLimitSeconds: Float = 300f,
+    val badgeLabel: String = "Fizik Klasik"
+)
 
 enum class TileType {
     EMPTY,
@@ -39,7 +59,7 @@ enum class TileType {
 }
 
 data class MarioLevelDef(
-    val index: Int, // 0 = 1-1, 1 = 1-2, 2 = 1-3
+    val index: Int, // 0..7 (World 1-1 hingga 2-4)
     val code: String,
     val title: String,
     val subtitle: String,
@@ -49,7 +69,8 @@ data class MarioLevelDef(
     val flagCol: Int,
     val tiles: List<List<TileType>>,
     val initialCoins: List<Pair<Int, Int>>,
-    val initialEnemies: List<Triple<Int, Int, EnemyKind>>
+    val initialEnemies: List<Triple<Int, Int, EnemyKind>>,
+    val physics: MarioLevelPhysics = MarioLevelPhysics()
 )
 
 enum class EnemyKind {
@@ -164,6 +185,8 @@ data class MarioUiState(
     val screenMode: MarioScreenMode = MarioScreenMode.MENU,
     val playerName: String = "Mario",
     val controlScale: Int = 1, // 0 = Kecil, 1 = Sederhana, 2 = Besar
+    val bgmEnabled: Boolean = true,
+    val maxUnlockedLevel: Int = 0,
     val currentLevelIndex: Int = 0,
     val levelDef: MarioLevelDef = MarioLevels.getLevel(0),
     val tiles: List<List<TileType>> = MarioLevels.getLevel(0).tiles,
@@ -186,5 +209,5 @@ data class MarioUiState(
     val bannerTimer: Float = 0f,
     val saveNotice: String? = null,
     val savedGame: MarioSaveData = MarioSaveData(),
-    val bestScores: List<Int> = listOf(0, 0, 0)
+    val bestScores: List<Int> = List(MarioLevels.TOTAL_LEVELS) { 0 }
 )
