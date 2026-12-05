@@ -1,10 +1,10 @@
 {
-  "versionCode": 20,
-  "versionName": "1.0.20",
-  "latestVersion": "1.0.20",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.20/CaturMY-v1.0.20-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.20/CaturMY-v1.0.20-signed.apk",
+  "versionCode": 22,
+  "versionName": "1.0.22",
+  "latestVersion": "1.0.22",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.22/CaturMY-v1.0.22-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.22/CaturMY-v1.0.22-signed.apk",
   "size": 1354424,
-  "releaseNotes": "- feat: tambah game Super Mario HD (menu utama, select level, save game, 3 world & audio 8-bit)",
+  "releaseNotes": "- chore: tukar nama paparan aplikasi ke RetroMY",
   "updatedAt": "2026-12-05"
 }
