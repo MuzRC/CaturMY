@@ -1,10 +1,10 @@
 {
-  "versionCode": 31,
-  "versionName": "1.0.31",
-  "latestVersion": "1.0.31",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.31/CaturMY-v1.0.31-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.31/CaturMY-v1.0.31-signed.apk",
-  "size": 1452728,
-  "releaseNotes": "- fix(chess): escape quotes in delete profile dialog\n- feat(chess): 2-page profile/medals/achievements UI & glossy black-white Staunton board",
+  "versionCode": 33,
+  "versionName": "1.0.33",
+  "latestVersion": "1.0.33",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.33/CaturMY-v1.0.33-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.33/CaturMY-v1.0.33-signed.apk",
+  "size": 1485496,
+  "releaseNotes": "- feat(dam): 2-page profile/medals/achievements UI & glossy ruby-obsidian board",
   "updatedAt": "2026-12-05"
 }
