@@ -1,10 +1,10 @@
 {
-  "versionCode": 10,
-  "versionName": "1.0.10",
-  "latestVersion": "1.0.10",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.10/CaturMY-v1.0.10-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.10/CaturMY-v1.0.10-signed.apk",
-  "size": 1256120,
-  "releaseNotes": "- feat: tambah game Dam Merah & Hitam (8x8/10x10/12x12, wajib makan, suis Haji & bingkai putih)",
-  "updatedAt": "2026-12-04"
+  "versionCode": 12,
+  "versionName": "1.0.12",
+  "latestVersion": "1.0.12",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.12/CaturMY-v1.0.12-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.12/CaturMY-v1.0.12-signed.apk",
+  "size": 1272504,
+  "releaseNotes": "- feat: tambah mod lawan Bot offline dengan ikon robot untuk semua 4 permainan",
+  "updatedAt": "2026-12-05"
 }
