@@ -283,7 +283,7 @@ private fun GamesLobbyScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("CaturMY", color = PureWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
+        Text("RetroMY", color = PureWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(
             text = "Pilih permainan offline (Pass & Play atau Lawan Bot).",
             color = MutedText,
