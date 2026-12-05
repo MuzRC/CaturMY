@@ -374,7 +374,7 @@ fun ChessProfileSelectScreen(
             title = { Text("Padam Profil?", color = PureWhite, fontWeight = FontWeight.Bold) },
             text = {
                 Text(
-                    text = "Profil "${target.name}" bersama semua statistik, pingat, dan pencapaiannya akan dipadam secara kekal.",
+                    text = "Profil \"${target.name}\" bersama semua statistik, pingat, dan pencapaiannya akan dipadam secara kekal.",
                     color = MutedText,
                     fontSize = 13.sp
                 )
