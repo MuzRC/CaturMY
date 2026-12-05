@@ -1,10 +1,10 @@
 {
-  "versionCode": 28,
-  "versionName": "1.0.28",
-  "latestVersion": "1.0.28",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.28/CaturMY-v1.0.28-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.28/CaturMY-v1.0.28-signed.apk",
-  "size": 1419960,
-  "releaseNotes": "- feat: Laga Lidi v5 - sistem multi-profil, 8 avatar pahlawan & 14 achievement claim sekali",
+  "versionCode": 31,
+  "versionName": "1.0.31",
+  "latestVersion": "1.0.31",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.31/CaturMY-v1.0.31-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.31/CaturMY-v1.0.31-signed.apk",
+  "size": 1452728,
+  "releaseNotes": "- fix(chess): escape quotes in delete profile dialog\n- feat(chess): 2-page profile/medals/achievements UI & glossy black-white Staunton board",
   "updatedAt": "2026-12-05"
 }
