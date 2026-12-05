@@ -1,10 +1,10 @@
 {
-  "versionCode": 33,
-  "versionName": "1.0.33",
-  "latestVersion": "1.0.33",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.33/CaturMY-v1.0.33-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.33/CaturMY-v1.0.33-signed.apk",
-  "size": 1485496,
-  "releaseNotes": "- feat(dam): 2-page profile/medals/achievements UI & glossy ruby-obsidian board",
+  "versionCode": 35,
+  "versionName": "1.0.35",
+  "latestVersion": "1.0.35",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.35/CaturMY-v1.0.35-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.35/CaturMY-v1.0.35-signed.apk",
+  "size": 1518264,
+  "releaseNotes": "- feat(snakes): 2-page profile/medals/achievements UI & 3D glossy board upgrade",
   "updatedAt": "2026-12-05"
 }
