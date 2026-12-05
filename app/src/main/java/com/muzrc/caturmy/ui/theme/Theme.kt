@@ -12,12 +12,26 @@ val BorderGray = Color(0xFF333333)
 val MutedText = Color(0xFFAAAAAA)
 val PureWhite = Color(0xFFFFFFFF)
 
-val BoardLightSquare = Color(0xFFEAEAEA)
-val BoardDarkSquare = Color(0xFF3D3D3D)
-val BoardSelectedSquare = Color(0xFF8C8C8C)
-val BoardLastMoveLight = Color(0xFFCFCFCF)
-val BoardLastMoveDark = Color(0xFF5A5A5A)
-val CheckHighlight = Color(0xFFB71C1C)
+// Palet Papan Catur Hitam/Putih Glossy
+val BoardLightSquare = Color(0xFFF4F6F9)
+val BoardLightSquareBottom = Color(0xFFD5DCE4)
+val BoardDarkSquare = Color(0xFF23272E)
+val BoardDarkSquareBottom = Color(0xFF090A0D)
+
+val BoardSelectedSquare = Color(0xFFB8C7D9)
+val BoardSelectedDarkSquare = Color(0xFF475569)
+val BoardLastMoveLight = Color(0xFFDCE6F2)
+val BoardLastMoveDark = Color(0xFF2D3746)
+val CheckHighlight = Color(0xFFD32F2F)
+val CheckHighlightDark = Color(0xFF7F0000)
+
+// Palet Glossy UI Profil & Pingat
+val GlossyObsidianTop = Color(0xFF22252B)
+val GlossyObsidianMid = Color(0xFF131519)
+val GlossyObsidianBottom = Color(0xFF0A0B0E)
+val GlossySilverBorder = Color(0xFF5A6270)
+val GlossyHighlightSheen = Color(0x28FFFFFF)
+val GlossyGold = Color(0xFFFFD54F)
 
 private val MonochromeScheme = darkColorScheme(
     primary = PureWhite,

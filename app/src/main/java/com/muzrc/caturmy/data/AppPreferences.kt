@@ -1,13 +1,16 @@
 package com.muzrc.caturmy.data
 
 import android.content.Context
-import org.json.JSONArray
+import com.muzrc.caturmy.chess.ChessAchievementRecord
+import com.muzrc.caturmy.chess.ChessProfileData
+import com.muzrc.caturmy.chess.ChessProgression
 import com.muzrc.caturmy.fighting.StickmanAchievementRecord
 import com.muzrc.caturmy.fighting.StickmanProfileData
 import com.muzrc.caturmy.mario.MarioPower
 import com.muzrc.caturmy.mario.MarioSaveData
 import com.muzrc.caturmy.math.MathAchievementRecord
 import com.muzrc.caturmy.math.MathProfileData
+import org.json.JSONArray
 import org.json.JSONObject
 
 object GameTypes {
@@ -175,6 +178,108 @@ class AppPreferences(context: Context) {
         )
     }
 
+    fun loadChessProfiles(defaultName: String = "Pemain Putih"): List<ChessProfileData> {
+        val fallbackName = defaultName.trim().ifEmpty { "Pemain Putih" }
+        val raw = prefs.getString("chess_profiles_json", null)
+        if (raw.isNullOrBlank()) {
+            return listOf(ChessProfileData(id = "chess_default_1", name = fallbackName, avatarId = 0))
+        }
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<ChessProfileData>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val achMap = mutableMapOf<String, ChessAchievementRecord>()
+                val achObj = o.optJSONObject("achievements")
+                if (achObj != null) {
+                    val keys = achObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = achObj.optJSONObject(k)
+                        if (item != null) {
+                            achMap[k] = ChessAchievementRecord(
+                                unlocked = item.optBoolean("unlocked", false),
+                                claimed = item.optBoolean("claimed", false),
+                                claimedAt = item.optLong("claimedAt", 0L)
+                            )
+                        }
+                    }
+                }
+                val profile = ChessProfileData(
+                    id = o.optString("id", "chess_p_$i").ifBlank { "chess_p_$i" },
+                    name = o.optString("name", fallbackName).ifBlank { fallbackName },
+                    avatarId = o.optInt("avatarId", 0),
+                    wins = o.optInt("wins", 0).coerceAtLeast(0),
+                    losses = o.optInt("losses", 0).coerceAtLeast(0),
+                    draws = o.optInt("draws", 0).coerceAtLeast(0),
+                    checkmateWins = o.optInt("checkmateWins", 0).coerceAtLeast(0),
+                    fastCheckmateWins = o.optInt("fastCheckmateWins", 0).coerceAtLeast(0),
+                    currentWinStreak = o.optInt("currentWinStreak", 0).coerceAtLeast(0),
+                    bestWinStreak = o.optInt("bestWinStreak", 0).coerceAtLeast(0),
+                    botEasyWins = o.optInt("botEasyWins", 0).coerceAtLeast(0),
+                    botMediumWins = o.optInt("botMediumWins", 0).coerceAtLeast(0),
+                    botHardWins = o.optInt("botHardWins", 0).coerceAtLeast(0),
+                    castlesPerformed = o.optInt("castlesPerformed", 0).coerceAtLeast(0),
+                    promotionsPerformed = o.optInt("promotionsPerformed", 0).coerceAtLeast(0),
+                    totalCaptures = o.optInt("totalCaptures", 0).coerceAtLeast(0),
+                    queenPreservedWins = o.optInt("queenPreservedWins", 0).coerceAtLeast(0),
+                    achievements = achMap
+                )
+                list.add(ChessProgression.evaluateAchievements(profile))
+            }
+            if (list.isEmpty()) {
+                listOf(ChessProfileData(id = "chess_default_1", name = fallbackName, avatarId = 0))
+            } else {
+                list
+            }
+        } catch (_: Exception) {
+            listOf(ChessProfileData(id = "chess_default_1", name = fallbackName, avatarId = 0))
+        }
+    }
+
+    fun saveChessProfiles(profiles: List<ChessProfileData>) {
+        val arr = JSONArray()
+        for (p in profiles) {
+            val o = JSONObject()
+            o.put("id", p.id)
+            o.put("name", p.name.trim().ifEmpty { "Pemain Catur" })
+            o.put("avatarId", p.avatarId)
+            o.put("wins", p.wins)
+            o.put("losses", p.losses)
+            o.put("draws", p.draws)
+            o.put("checkmateWins", p.checkmateWins)
+            o.put("fastCheckmateWins", p.fastCheckmateWins)
+            o.put("currentWinStreak", p.currentWinStreak)
+            o.put("bestWinStreak", p.bestWinStreak)
+            o.put("botEasyWins", p.botEasyWins)
+            o.put("botMediumWins", p.botMediumWins)
+            o.put("botHardWins", p.botHardWins)
+            o.put("castlesPerformed", p.castlesPerformed)
+            o.put("promotionsPerformed", p.promotionsPerformed)
+            o.put("totalCaptures", p.totalCaptures)
+            o.put("queenPreservedWins", p.queenPreservedWins)
+            val achObj = JSONObject()
+            for ((k, rec) in p.achievements) {
+                val item = JSONObject()
+                item.put("unlocked", rec.unlocked)
+                item.put("claimed", rec.claimed)
+                item.put("claimedAt", rec.claimedAt)
+                achObj.put(k, item)
+            }
+            o.put("achievements", achObj)
+            arr.put(o)
+        }
+        prefs.edit().putString("chess_profiles_json", arr.toString()).apply()
+    }
+
+    fun loadActiveChessProfileId(): String {
+        return prefs.getString("chess_active_profile_id", "chess_default_1") ?: "chess_default_1"
+    }
+
+    fun saveActiveChessProfileId(id: String) {
+        prefs.edit().putString("chess_active_profile_id", id).apply()
+    }
+
     fun saveSnakesNamesAndBots(p1: String, p2: String, p3: String, p4: String, botMask: Int) {
         val current = loadSettings()
         saveSettings(
@@ -256,7 +361,6 @@ class AppPreferences(context: Context) {
         )
     }
 
-
     fun saveMarioOptions(playerName: String, controlScale: Int) {
         val current = loadSettings()
         saveSettings(
@@ -321,8 +425,6 @@ class AppPreferences(context: Context) {
             prefs.edit().putInt(key, score).apply()
         }
     }
-
-
 
     fun loadStickmanProfiles(defaultName: String = "Pejuang Biru"): List<StickmanProfileData> {
         val raw = prefs.getString("sm_profiles_json", null)

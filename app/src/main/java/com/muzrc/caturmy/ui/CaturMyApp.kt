@@ -34,10 +34,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
+import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Calculate
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Handshake
@@ -82,7 +84,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -96,6 +100,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.muzrc.caturmy.BuildConfig
 import com.muzrc.caturmy.bot.BotDifficulty
 import com.muzrc.caturmy.chess.ChessPiece
+import com.muzrc.caturmy.chess.ChessScreenPhase
 import com.muzrc.caturmy.chess.GameStatus
 import com.muzrc.caturmy.chess.PieceColor
 import com.muzrc.caturmy.chess.PieceType
@@ -116,6 +121,10 @@ import com.muzrc.caturmy.snakes.SnakesViewModel
 import com.muzrc.caturmy.ui.theme.BorderGray
 import com.muzrc.caturmy.ui.theme.CardSurface
 import com.muzrc.caturmy.ui.theme.DeepSurface
+import com.muzrc.caturmy.ui.theme.GlossyGold
+import com.muzrc.caturmy.ui.theme.GlossyObsidianBottom
+import com.muzrc.caturmy.ui.theme.GlossyObsidianTop
+import com.muzrc.caturmy.ui.theme.GlossySilverBorder
 import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
@@ -229,11 +238,14 @@ fun CaturMyApp(
                     activeGame = activeGame,
                     onSelectGame = { chosen ->
                         activeGame = chosen
+                        if (chosen == ActiveGame.CHESS) {
+                            viewModel.openProfileSelector()
+                        }
                         selectedTab = 1
                     }
                 )
                 1 -> when (activeGame) {
-                    ActiveGame.CHESS -> GameScreen(uiState = uiState, viewModel = viewModel)
+                    ActiveGame.CHESS -> ChessModuleHost(uiState = uiState, viewModel = viewModel)
                     ActiveGame.DAM -> DamGameScreen(uiState = damState, viewModel = damViewModel)
                     ActiveGame.SNAKES -> SnakesGameScreen(
                         uiState = snakesState,
@@ -282,6 +294,32 @@ fun CaturMyApp(
 }
 
 @Composable
+private fun ChessModuleHost(uiState: ChessUiState, viewModel: ChessViewModel) {
+    when (uiState.screenPhase) {
+        ChessScreenPhase.SELECT_PROFILE -> ChessProfileSelectScreen(
+            uiState = uiState,
+            onSelectProfile = { viewModel.selectProfile(it) },
+            onCreateProfile = { name, avatarId -> viewModel.createProfile(name, avatarId, openLobbyImmediately = true) },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onDeleteProfile = { viewModel.deleteProfile(it) }
+        )
+        ChessScreenPhase.PROFILE_LOBBY -> ChessProfileLobbyScreen(
+            uiState = uiState,
+            onBackToProfiles = { viewModel.openProfileSelector() },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onUpdateSettings = { viewModel.updateSettings(it) },
+            onStartNewGame = { viewModel.startFreshMatchFromLobby() },
+            onResumeGame = { viewModel.resumeMatchFromLobby() },
+            onClaimAchievement = { viewModel.claimAchievement(it) }
+        )
+        ChessScreenPhase.PLAYING -> GameScreen(
+            uiState = uiState,
+            viewModel = viewModel
+        )
+    }
+}
+
+@Composable
 private fun GamesLobbyScreen(
     activeGame: ActiveGame,
     onSelectGame: (ActiveGame) -> Unit
@@ -305,7 +343,7 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Catur Klasik",
-            subtitle = "2P & Vs Bot Offline • Hitam Putih • Mod Meja 180° & Jam",
+            subtitle = "Profil, Pingat & Pencapaian • Papan Hitam/Putih Glossy • 2P & Bot",
             badge = "2P / Bot",
             icon = Icons.Default.GridView,
             accentColor = PureWhite,
@@ -453,6 +491,7 @@ private fun GameLobbyCard(
 private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
     val snap = uiState.snapshot
     val settings = uiState.settings
+    val activeProfile = uiState.activeProfile
     var showChessNamesDialog by remember { mutableStateOf(false) }
     var showChessSettingsDialog by remember { mutableStateOf(false) }
 
@@ -462,7 +501,11 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
-            .background(PureBlack)
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(Color(0xFF14161B), PureBlack, Color(0xFF06070A))
+                )
+            )
             .padding(10.dp)
     ) {
         val isTabletLandscape = maxWidth > maxHeight && maxWidth >= 600.dp
@@ -505,10 +548,18 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                         showClock = settings.timeControlMinutes > 0,
                         captured = snap.capturedByBlack,
                         rotate180 = false,
+                        avatarId = null,
                         onEditName = { if (settings.chessVsBot) showChessSettingsDialog = true else showChessNamesDialog = true }
                     )
 
-                    StatusCard(snap.status, snap.turn, settings, uiState.isBotThinking)
+                    StatusAndLobbyBar(
+                        status = snap.status,
+                        turn = snap.turn,
+                        settings = settings,
+                        isBotThinking = uiState.isBotThinking,
+                        newlyUnlockedCount = uiState.newlyUnlockedCount,
+                        onBackToLobby = { viewModel.openProfileLobby() }
+                    )
 
                     MoveHistoryStrip(
                         moves = snap.moveHistory.map { it.notation },
@@ -539,6 +590,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                         showClock = settings.timeControlMinutes > 0,
                         captured = snap.capturedByWhite,
                         rotate180 = false,
+                        avatarId = activeProfile.avatarId,
                         onEditName = { showChessNamesDialog = true }
                     )
                 }
@@ -558,10 +610,18 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     showClock = settings.timeControlMinutes > 0,
                     captured = snap.capturedByBlack,
                     rotate180 = settings.tabletopMode && !settings.chessVsBot,
+                    avatarId = null,
                     onEditName = { if (settings.chessVsBot) showChessSettingsDialog = true else showChessNamesDialog = true }
                 )
 
-                StatusCard(snap.status, snap.turn, settings, uiState.isBotThinking)
+                StatusAndLobbyBar(
+                    status = snap.status,
+                    turn = snap.turn,
+                    settings = settings,
+                    isBotThinking = uiState.isBotThinking,
+                    newlyUnlockedCount = uiState.newlyUnlockedCount,
+                    onBackToLobby = { viewModel.openProfileLobby() }
+                )
 
                 ChessBoardView(
                     snapshot = snap,
@@ -583,6 +643,7 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     showClock = settings.timeControlMinutes > 0,
                     captured = snap.capturedByWhite,
                     rotate180 = false,
+                    avatarId = activeProfile.avatarId,
                     onEditName = { showChessNamesDialog = true }
                 )
 
@@ -633,9 +694,9 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
                     listOf(PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT).forEach { type ->
                         Box(
                             modifier = Modifier
-                                .size(56.dp)
-                                .border(1.dp, BorderGray, RoundedCornerShape(8.dp))
-                                .background(DeepSurface, RoundedCornerShape(8.dp))
+                                .size(58.dp)
+                                .border(1.dp, GlossySilverBorder, RoundedCornerShape(10.dp))
+                                .background(DeepSurface, RoundedCornerShape(10.dp))
                                 .clickable { viewModel.onPromotionSelected(type) }
                                 .padding(6.dp),
                             contentAlignment = Alignment.Center
@@ -650,6 +711,52 @@ private fun GameScreen(uiState: ChessUiState, viewModel: ChessViewModel) {
             },
             confirmButton = {}
         )
+    }
+}
+
+@Composable
+private fun StatusAndLobbyBar(
+    status: GameStatus,
+    turn: PieceColor,
+    settings: AppSettings,
+    isBotThinking: Boolean,
+    newlyUnlockedCount: Int,
+    onBackToLobby: () -> Unit
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF1A1E26))
+                .border(
+                    1.dp,
+                    if (newlyUnlockedCount > 0) GlossyGold else GlossySilverBorder,
+                    RoundedCornerShape(8.dp)
+                )
+                .clickable { onBackToLobby() }
+                .padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(Icons.Default.ArrowBack, contentDescription = "Lobi Profil", tint = PureWhite, modifier = Modifier.size(14.dp))
+            Text("Profil", color = PureWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            if (newlyUnlockedCount > 0) {
+                Icon(Icons.Default.EmojiEvents, contentDescription = "Pencapaian Baru", tint = GlossyGold, modifier = Modifier.size(13.dp))
+            }
+        }
+
+        Box(
+            modifier = Modifier.weight(1f),
+            contentAlignment = Alignment.Center
+        ) {
+            StatusCard(status, turn, settings, isBotThinking)
+        }
     }
 }
 
@@ -830,17 +937,23 @@ private fun PlayerBanner(
     showClock: Boolean,
     captured: List<ChessPiece>,
     rotate180: Boolean,
+    avatarId: Int?,
     onEditName: () -> Unit
 ) {
-    val borderColor = if (isActiveTurn) PureWhite else BorderGray
-    Card(
+    val borderColor = if (isActiveTurn) PureWhite else GlossySilverBorder
+    val shape = RoundedCornerShape(12.dp)
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .rotate(if (rotate180) 180f else 0f)
-            .clickable { onEditName() },
-        colors = CardDefaults.cardColors(containerColor = CardSurface),
-        border = BorderStroke(if (isActiveTurn) 2.dp else 1.dp, borderColor),
-        shape = RoundedCornerShape(10.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(GlossyObsidianTop, GlossyObsidianBottom)
+                )
+            )
+            .border(if (isActiveTurn) 1.8.dp else 1.dp, borderColor, shape)
+            .clickable { onEditName() }
     ) {
         Row(
             modifier = Modifier
@@ -849,52 +962,64 @@ private fun PlayerBanner(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                if (avatarId != null) {
+                    ChessAvatarBadge(avatarId = avatarId, size = 34.dp, highlighted = isActiveTurn)
+                } else {
                     Box(
                         modifier = Modifier
-                            .size(12.dp)
+                            .size(28.dp)
                             .background(
-                                if (color == PieceColor.WHITE) PureWhite else PureBlack,
-                                RoundedCornerShape(3.dp)
+                                if (color == PieceColor.WHITE) PureWhite else Color(0xFF15181E),
+                                RoundedCornerShape(8.dp)
                             )
-                            .border(1.dp, PureWhite, RoundedCornerShape(3.dp))
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    if (isBot) {
-                        Icon(
-                            Icons.Default.SmartToy,
-                            contentDescription = "Bot",
-                            tint = Color(0xFFFFD54F),
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(5.dp))
+                            .border(1.dp, PureWhite, RoundedCornerShape(8.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isBot) {
+                            Icon(
+                                Icons.Default.SmartToy,
+                                contentDescription = "Bot",
+                                tint = GlossyGold,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
                     }
-                    Text(
-                        text = name,
-                        color = PureWhite,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 15.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(
-                        imageVector = if (isBot) Icons.Default.Settings else Icons.Default.Edit,
-                        contentDescription = "Sunting",
-                        tint = MutedText,
-                        modifier = Modifier.size(13.dp)
-                    )
                 }
-                if (captured.isNotEmpty()) {
-                    Spacer(modifier = Modifier.height(3.dp))
-                    Text(
-                        text = "Dimakan: ${captured.joinToString(" ") { it.type.symbol.ifEmpty { "P" } }}",
-                        color = MutedText,
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = name,
+                            color = PureWhite,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 15.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Icon(
+                            imageVector = if (isBot) Icons.Default.Settings else Icons.Default.Edit,
+                            contentDescription = "Sunting",
+                            tint = MutedText,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    if (captured.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "Dimakan: ${captured.joinToString(" ") { it.type.symbol.ifEmpty { "P" } }}",
+                            color = MutedText,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
 
@@ -903,9 +1028,9 @@ private fun PlayerBanner(
                     modifier = Modifier
                         .background(
                             if (isActiveTurn) PureWhite else DeepSurface,
-                            RoundedCornerShape(6.dp)
+                            RoundedCornerShape(7.dp)
                         )
-                        .border(1.dp, BorderGray, RoundedCornerShape(6.dp))
+                        .border(1.dp, if (isActiveTurn) PureWhite else BorderGray, RoundedCornerShape(7.dp))
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
@@ -913,7 +1038,7 @@ private fun PlayerBanner(
                         color = if (isActiveTurn) PureBlack else PureWhite,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
+                        fontSize = 15.sp
                     )
                 }
             }
@@ -955,7 +1080,8 @@ private fun StatusCard(status: GameStatus, turn: PieceColor, settings: AppSettin
         },
         fontWeight = FontWeight.SemiBold,
         fontSize = 13.sp,
-        modifier = Modifier.padding(vertical = 4.dp)
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis
     )
 }
 
@@ -1010,7 +1136,7 @@ private fun ActionButtonsRow(
             enabled = canUndo,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Undo, contentDescription = "Undur", modifier = Modifier.size(18.dp))
@@ -1020,7 +1146,7 @@ private fun ActionButtonsRow(
             enabled = !isGameOver,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Handshake, contentDescription = "Seri", modifier = Modifier.size(18.dp))
@@ -1030,7 +1156,7 @@ private fun ActionButtonsRow(
             enabled = !isGameOver,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Flag, contentDescription = "Menyerah", modifier = Modifier.size(18.dp))
@@ -1039,7 +1165,7 @@ private fun ActionButtonsRow(
             onClick = onSettings,
             modifier = Modifier.weight(1f),
             contentPadding = PaddingValues(0.dp),
-            border = BorderStroke(1.dp, BorderGray),
+            border = BorderStroke(1.dp, GlossySilverBorder),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
         ) {
             Icon(Icons.Default.Settings, contentDescription = "Tetapan Catur", modifier = Modifier.size(18.dp))

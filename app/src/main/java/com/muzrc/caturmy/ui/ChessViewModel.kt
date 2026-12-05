@@ -5,9 +5,13 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.muzrc.caturmy.audio.ChessSoundEngine
 import com.muzrc.caturmy.bot.BotDifficulty
+import com.muzrc.caturmy.chess.ChessAchievementRecord
 import com.muzrc.caturmy.chess.ChessBot
 import com.muzrc.caturmy.chess.ChessEngine
 import com.muzrc.caturmy.chess.ChessMove
+import com.muzrc.caturmy.chess.ChessProfileData
+import com.muzrc.caturmy.chess.ChessProgression
+import com.muzrc.caturmy.chess.ChessScreenPhase
 import com.muzrc.caturmy.chess.ChessSnapshot
 import com.muzrc.caturmy.chess.GameStatus
 import com.muzrc.caturmy.chess.PieceColor
@@ -28,6 +32,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 data class ChessUiState(
+    val screenPhase: ChessScreenPhase = ChessScreenPhase.SELECT_PROFILE,
+    val profiles: List<ChessProfileData> = emptyList(),
+    val activeProfileId: String = "chess_default_1",
     val snapshot: ChessSnapshot = ChessEngine.initialSnapshot(),
     val selectedSquare: Square? = null,
     val legalMoves: List<ChessMove> = emptyList(),
@@ -38,8 +45,17 @@ data class ChessUiState(
     val canUndo: Boolean = false,
     val isBotThinking: Boolean = false,
     val settings: AppSettings = AppSettings(),
-    val matchHistory: List<MatchRecord> = emptyList()
-)
+    val matchHistory: List<MatchRecord> = emptyList(),
+    val newlyUnlockedCount: Int = 0
+) {
+    val activeProfile: ChessProfileData
+        get() = profiles.firstOrNull { it.id == activeProfileId }
+            ?: profiles.firstOrNull()
+            ?: ChessProfileData(id = "chess_default_1", name = settings.chessWhiteName)
+
+    val hasOngoingGame: Boolean
+        get() = snapshot.moveHistory.isNotEmpty() && !snapshot.status.isGameOver()
+}
 
 class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -57,14 +73,154 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     init {
         val loadedSettings = prefs.loadSettings()
         val loadedHistory = prefs.loadHistory()
-        val initialTime = loadedSettings.timeControlMinutes * 60_000L
+        val loadedProfiles = prefs.loadChessProfiles(loadedSettings.chessWhiteName)
+        val savedActiveId = prefs.loadActiveChessProfileId()
+        val resolvedActive = loadedProfiles.firstOrNull { it.id == savedActiveId } ?: loadedProfiles.first()
+        val syncedSettings = if (loadedSettings.chessWhiteName != resolvedActive.name) {
+            loadedSettings.copy(chessWhiteName = resolvedActive.name).also { prefs.saveSettings(it) }
+        } else {
+            loadedSettings
+        }
+        val initialTime = syncedSettings.timeControlMinutes * 60_000L
         _uiState.value = ChessUiState(
+            screenPhase = ChessScreenPhase.SELECT_PROFILE,
+            profiles = loadedProfiles,
+            activeProfileId = resolvedActive.id,
             snapshot = ChessEngine.initialSnapshot(),
             whiteTimeMillis = initialTime,
             blackTimeMillis = initialTime,
-            settings = loadedSettings,
+            settings = syncedSettings,
             matchHistory = loadedHistory
         )
+    }
+
+    fun openProfileSelector() {
+        stopClock()
+        cancelBot()
+        _uiState.update { it.copy(screenPhase = ChessScreenPhase.SELECT_PROFILE) }
+    }
+
+    fun openProfileLobby() {
+        stopClock()
+        cancelBot()
+        _uiState.update { it.copy(screenPhase = ChessScreenPhase.PROFILE_LOBBY, newlyUnlockedCount = 0) }
+    }
+
+    fun selectProfile(profileId: String) {
+        val target = _uiState.value.profiles.firstOrNull { it.id == profileId } ?: return
+        prefs.saveActiveChessProfileId(target.id)
+        val updatedSettings = _uiState.value.settings.copy(chessWhiteName = target.name)
+        prefs.saveSettings(updatedSettings)
+        _uiState.update {
+            it.copy(
+                activeProfileId = target.id,
+                settings = updatedSettings,
+                screenPhase = ChessScreenPhase.PROFILE_LOBBY,
+                newlyUnlockedCount = 0
+            )
+        }
+    }
+
+    fun createProfile(name: String, avatarId: Int, openLobbyImmediately: Boolean = true) {
+        val cleanName = name.trim().ifEmpty { "Pemain ${_uiState.value.profiles.size + 1}" }
+        val newProfile = ChessProfileData(
+            id = "chess_${System.currentTimeMillis()}",
+            name = cleanName,
+            avatarId = avatarId
+        )
+        val updatedList = _uiState.value.profiles + newProfile
+        prefs.saveChessProfiles(updatedList)
+        prefs.saveActiveChessProfileId(newProfile.id)
+        val updatedSettings = _uiState.value.settings.copy(chessWhiteName = newProfile.name)
+        prefs.saveSettings(updatedSettings)
+        _uiState.update {
+            it.copy(
+                profiles = updatedList,
+                activeProfileId = newProfile.id,
+                settings = updatedSettings,
+                screenPhase = if (openLobbyImmediately) ChessScreenPhase.PROFILE_LOBBY else it.screenPhase
+            )
+        }
+    }
+
+    fun updateProfile(profileId: String, name: String, avatarId: Int) {
+        val cleanName = name.trim().ifEmpty { "Pemain Catur" }
+        val updatedList = _uiState.value.profiles.map { p ->
+            if (p.id == profileId) p.copy(name = cleanName, avatarId = avatarId) else p
+        }
+        prefs.saveChessProfiles(updatedList)
+        val isActive = _uiState.value.activeProfileId == profileId
+        val updatedSettings = if (isActive) {
+            _uiState.value.settings.copy(chessWhiteName = cleanName).also { prefs.saveSettings(it) }
+        } else {
+            _uiState.value.settings
+        }
+        _uiState.update {
+            it.copy(
+                profiles = updatedList,
+                settings = updatedSettings
+            )
+        }
+    }
+
+    fun deleteProfile(profileId: String) {
+        val currentList = _uiState.value.profiles
+        if (currentList.size <= 1) return
+        val remaining = currentList.filterNot { it.id == profileId }
+        prefs.saveChessProfiles(remaining)
+        val nextActive = if (_uiState.value.activeProfileId == profileId) {
+            remaining.first()
+        } else {
+            remaining.firstOrNull { it.id == _uiState.value.activeProfileId } ?: remaining.first()
+        }
+        prefs.saveActiveChessProfileId(nextActive.id)
+        val updatedSettings = _uiState.value.settings.copy(chessWhiteName = nextActive.name)
+        prefs.saveSettings(updatedSettings)
+        _uiState.update {
+            it.copy(
+                profiles = remaining,
+                activeProfileId = nextActive.id,
+                settings = updatedSettings
+            )
+        }
+    }
+
+    fun claimAchievement(achievementId: String) {
+        val active = _uiState.value.activeProfile
+        val rec = active.achievements[achievementId] ?: return
+        if (!rec.unlocked || rec.claimed) return
+
+        val updatedAch = active.achievements.toMutableMap()
+        updatedAch[achievementId] = ChessAchievementRecord(
+            unlocked = true,
+            claimed = true,
+            claimedAt = System.currentTimeMillis()
+        )
+        val updatedProfile = active.copy(achievements = updatedAch)
+        val updatedList = _uiState.value.profiles.map { if (it.id == active.id) updatedProfile else it }
+        prefs.saveChessProfiles(updatedList)
+        val s = _uiState.value.settings
+        soundEngine.playMove(s.soundEnabled, s.vibrationEnabled)
+        _uiState.update { it.copy(profiles = updatedList) }
+    }
+
+    fun startFreshMatchFromLobby() {
+        val active = _uiState.value.activeProfile
+        val synced = _uiState.value.settings.copy(chessWhiteName = active.name)
+        prefs.saveSettings(synced)
+        _uiState.update { it.copy(settings = synced, screenPhase = ChessScreenPhase.PLAYING, newlyUnlockedCount = 0) }
+        newGame()
+    }
+
+    fun resumeMatchFromLobby() {
+        val state = _uiState.value
+        val synced = state.settings.copy(chessWhiteName = state.activeProfile.name)
+        prefs.saveSettings(synced)
+        _uiState.update { it.copy(settings = synced, screenPhase = ChessScreenPhase.PLAYING) }
+        if (state.hasOngoingGame) {
+            ensureClockRunning()
+            triggerBotIfNeeded()
+        }
     }
 
     fun onSquareClicked(square: Square) {
@@ -141,6 +297,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun triggerBotIfNeeded() {
         val state = _uiState.value
+        if (state.screenPhase != ChessScreenPhase.PLAYING) return
         if (!state.settings.chessVsBot) return
         if (state.snapshot.turn != PieceColor.BLACK || state.snapshot.status.isGameOver()) return
 
@@ -150,7 +307,11 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(isBotThinking = true) }
             delay(350L)
             val snapBefore = _uiState.value.snapshot
-            if (snapBefore.status.isGameOver() || snapBefore.turn != PieceColor.BLACK || !_uiState.value.settings.chessVsBot) {
+            if (snapBefore.status.isGameOver() ||
+                snapBefore.turn != PieceColor.BLACK ||
+                !_uiState.value.settings.chessVsBot ||
+                _uiState.value.screenPhase != ChessScreenPhase.PLAYING
+            ) {
                 _uiState.update { it.copy(isBotThinking = false) }
                 return@launch
             }
@@ -169,7 +330,6 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
         cancelBot()
         val vsBot = _uiState.value.settings.chessVsBot
         var prev = undoStack.removeLast()
-        // Jika lawan Bot dan sekarang giliran Putih, undur satu lagi supaya balik ke giliran Putih sebelumnya
         if (vsBot && prev.turn == PieceColor.BLACK && undoStack.isNotEmpty()) {
             prev = undoStack.removeLast()
         }
@@ -209,7 +369,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 blackTimeMillis = ms,
                 clockStarted = false,
                 isBotThinking = false,
-                canUndo = false
+                canUndo = false,
+                newlyUnlockedCount = 0
             )
         }
     }
@@ -246,9 +407,15 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun saveChessPlayerNames(white: String, black: String) {
-        prefs.saveChessNames(white, black)
+        val cleanWhite = white.trim().ifEmpty { _uiState.value.activeProfile.name }
+        prefs.saveChessNames(cleanWhite, black)
+        val activeId = _uiState.value.activeProfileId
+        val updatedProfiles = _uiState.value.profiles.map { p ->
+            if (p.id == activeId) p.copy(name = cleanWhite) else p
+        }
+        prefs.saveChessProfiles(updatedProfiles)
         val refreshed = prefs.loadSettings()
-        _uiState.update { it.copy(settings = refreshed) }
+        _uiState.update { it.copy(settings = refreshed, profiles = updatedProfiles) }
     }
 
     fun updateSettings(newSettings: AppSettings) {
@@ -264,7 +431,7 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
                 blackTimeMillis = if (resetClocks) ms else state.blackTimeMillis
             )
         }
-        if (latest.chessVsBot) {
+        if (latest.chessVsBot && _uiState.value.screenPhase == ChessScreenPhase.PLAYING) {
             triggerBotIfNeeded()
         } else {
             cancelBot()
@@ -283,12 +450,17 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun ensureClockRunning() {
         if (_uiState.value.settings.timeControlMinutes <= 0) return
+        if (_uiState.value.screenPhase != ChessScreenPhase.PLAYING) return
         if (clockJob?.isActive == true) return
         clockJob = viewModelScope.launch {
             while (true) {
                 delay(200L)
                 val state = _uiState.value
-                if (!state.clockStarted || state.snapshot.status.isGameOver() || state.settings.timeControlMinutes <= 0) {
+                if (state.screenPhase != ChessScreenPhase.PLAYING ||
+                    !state.clockStarted ||
+                    state.snapshot.status.isGameOver() ||
+                    state.settings.timeControlMinutes <= 0
+                ) {
                     break
                 }
                 if (state.snapshot.turn == PieceColor.WHITE) {
@@ -334,7 +506,8 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
     private fun saveMatchResultIfNeeded(snap: ChessSnapshot) {
         if (recordSavedForCurrentGame) return
         recordSavedForCurrentGame = true
-        val s = _uiState.value.settings
+        val state = _uiState.value
+        val s = state.settings
         val blackLabel = if (s.chessVsBot) {
             "Bot (${BotDifficulty.fromCode(s.chessBotLevel).labelBm})"
         } else {
@@ -363,7 +536,60 @@ class ChessViewModel(application: Application) : AndroidViewModel(application) {
             timestamp = System.currentTimeMillis()
         )
         prefs.addMatchRecord(rec)
-        _uiState.update { it.copy(matchHistory = prefs.loadHistory()) }
+
+        // Kemas kini statistik & pencapaian profil aktif (Pemain Putih)
+        val active = state.activeProfile
+        val unlockedBefore = active.unlockedAchievementCount
+        val whiteWon = snap.status == GameStatus.CHECKMATE_WHITE_WINS ||
+            snap.status == GameStatus.TIMEOUT_WHITE_WINS ||
+            snap.status == GameStatus.RESIGN_WHITE_WINS
+        val blackWon = snap.status == GameStatus.CHECKMATE_BLACK_WINS ||
+            snap.status == GameStatus.TIMEOUT_BLACK_WINS ||
+            snap.status == GameStatus.RESIGN_BLACK_WINS
+        val isDraw = !whiteWon && !blackWon
+
+        val nextStreak = when {
+            whiteWon -> active.currentWinStreak + 1
+            blackWon -> 0
+            else -> active.currentWinStreak
+        }
+        val castlesInMatch = snap.moveHistory.count {
+            it.piece.color == PieceColor.WHITE && (it.isCastlingKingSide || it.isCastlingQueenSide)
+        }
+        val promosInMatch = snap.moveHistory.count {
+            it.piece.color == PieceColor.WHITE && it.promotion != null
+        }
+        val whiteLostQueen = snap.capturedByBlack.any { it.type == PieceType.QUEEN }
+        val botDiff = BotDifficulty.fromCode(s.chessBotLevel)
+
+        val updatedStats = active.copy(
+            wins = active.wins + if (whiteWon) 1 else 0,
+            losses = active.losses + if (blackWon) 1 else 0,
+            draws = active.draws + if (isDraw) 1 else 0,
+            checkmateWins = active.checkmateWins + if (snap.status == GameStatus.CHECKMATE_WHITE_WINS) 1 else 0,
+            fastCheckmateWins = active.fastCheckmateWins + if (snap.status == GameStatus.CHECKMATE_WHITE_WINS && snap.fullMoveNumber <= 25) 1 else 0,
+            currentWinStreak = nextStreak,
+            bestWinStreak = maxOf(active.bestWinStreak, nextStreak),
+            botEasyWins = active.botEasyWins + if (whiteWon && s.chessVsBot && botDiff == BotDifficulty.EASY) 1 else 0,
+            botMediumWins = active.botMediumWins + if (whiteWon && s.chessVsBot && botDiff == BotDifficulty.MEDIUM) 1 else 0,
+            botHardWins = active.botHardWins + if (whiteWon && s.chessVsBot && botDiff == BotDifficulty.HARD) 1 else 0,
+            castlesPerformed = active.castlesPerformed + castlesInMatch,
+            promotionsPerformed = active.promotionsPerformed + promosInMatch,
+            totalCaptures = active.totalCaptures + snap.capturedByWhite.size,
+            queenPreservedWins = active.queenPreservedWins + if (whiteWon && !whiteLostQueen) 1 else 0
+        )
+        val evaluatedProfile = ChessProgression.evaluateAchievements(updatedStats)
+        val newlyUnlocked = (evaluatedProfile.unlockedAchievementCount - unlockedBefore).coerceAtLeast(0)
+        val updatedProfiles = state.profiles.map { if (it.id == active.id) evaluatedProfile else it }
+        prefs.saveChessProfiles(updatedProfiles)
+
+        _uiState.update {
+            it.copy(
+                profiles = updatedProfiles,
+                matchHistory = prefs.loadHistory(),
+                newlyUnlockedCount = newlyUnlocked
+            )
+        }
     }
 
     override fun onCleared() {
