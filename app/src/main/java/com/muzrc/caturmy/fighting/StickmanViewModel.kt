@@ -3,12 +3,16 @@ package com.muzrc.caturmy.fighting
 import android.app.Application
 import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
 import com.muzrc.caturmy.audio.ChessSoundEngine
 import com.muzrc.caturmy.bot.BotDifficulty
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -52,20 +56,151 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
     private var nextOrbId = 1L
     private var roundTransitionTimer = 0f
     private var recordSavedForMatch = false
+    private var p1BlocksThisMatch = 0
+    private var p1HitsThisMatch = 0
+    private var lastP2HitWasSpecial = false
+    private var toastJob: Job? = null
 
     private val _uiState = MutableStateFlow(StickmanUiState())
     val uiState: StateFlow<StickmanUiState> = _uiState.asStateFlow()
 
     init {
         val s = prefs.loadSettings()
+        val profiles = prefs.loadStickmanProfiles(s.stickmanP1Name)
+        val savedActiveId = prefs.loadActiveStickmanProfileId()
+        val active = profiles.firstOrNull { it.id == savedActiveId } ?: profiles.first()
         _uiState.value = StickmanUiState(
             screenMode = StickmanScreenMode.MENU,
             p1 = createFreshFighter(1, 250f, 1, Color(0xFF00E5FF)),
             p2 = createFreshFighter(2, 750f, -1, Color(0xFFFF3D57)),
-            p1Name = s.stickmanP1Name,
+            p1Name = active.name,
+            profiles = profiles,
+            activeProfileId = active.id,
             botDifficulty = BotDifficulty.fromCode(s.stickmanBotLevel),
             arenaTheme = ArenaTheme.fromCode(s.stickmanArena)
         )
+    }
+
+    fun openProfile() {
+        clearAllInputs()
+        _uiState.update { it.copy(screenMode = StickmanScreenMode.PROFILE) }
+    }
+
+    fun switchProfile(profileId: String) {
+        val target = _uiState.value.profiles.firstOrNull { it.id == profileId } ?: return
+        prefs.saveActiveStickmanProfileId(target.id)
+        prefs.saveStickmanNames(target.name, "Bot")
+        _uiState.update { it.copy(activeProfileId = target.id, p1Name = target.name) }
+    }
+
+    fun createProfile(name: String, avatarId: Int) {
+        val cleanName = name.trim().ifEmpty { "Pejuang ${_uiState.value.profiles.size + 1}" }
+        val newProfile = StickmanProfileData(
+            id = "p_${System.currentTimeMillis()}",
+            name = cleanName,
+            avatarId = avatarId.coerceIn(0, StickmanAvatar.entries.lastIndex)
+        )
+        val updatedList = _uiState.value.profiles + newProfile
+        prefs.saveStickmanProfiles(updatedList)
+        prefs.saveActiveStickmanProfileId(newProfile.id)
+        prefs.saveStickmanNames(newProfile.name, "Bot")
+        _uiState.update {
+            it.copy(
+                profiles = updatedList,
+                activeProfileId = newProfile.id,
+                p1Name = newProfile.name
+            )
+        }
+    }
+
+    fun updateActiveProfile(name: String, avatarId: Int) {
+        val cur = _uiState.value
+        val cleanName = name.trim().ifEmpty { cur.activeProfile.name }
+        val updatedList = cur.profiles.map { p ->
+            if (p.id == cur.activeProfileId) {
+                p.copy(name = cleanName, avatarId = avatarId.coerceIn(0, StickmanAvatar.entries.lastIndex))
+            } else p
+        }
+        prefs.saveStickmanProfiles(updatedList)
+        prefs.saveStickmanNames(cleanName, "Bot")
+        _uiState.update { it.copy(profiles = updatedList, p1Name = cleanName) }
+    }
+
+    fun deleteProfile(profileId: String) {
+        val cur = _uiState.value
+        if (cur.profiles.size <= 1) return
+        val remaining = cur.profiles.filterNot { it.id == profileId }
+        val nextActive = if (cur.activeProfileId == profileId) remaining.first() else cur.activeProfile
+        prefs.saveStickmanProfiles(remaining)
+        prefs.saveActiveStickmanProfileId(nextActive.id)
+        prefs.saveStickmanNames(nextActive.name, "Bot")
+        _uiState.update {
+            it.copy(
+                profiles = remaining,
+                activeProfileId = nextActive.id,
+                p1Name = nextActive.name
+            )
+        }
+    }
+
+    fun claimAchievement(achievementId: String) {
+        val cur = _uiState.value
+        val active = cur.activeProfile
+        val rec = active.achievements[achievementId] ?: return
+        if (!rec.unlocked || rec.claimed) return
+
+        val settings = prefs.loadSettings()
+        soundEngine.playMathClaim(settings.soundEnabled, settings.vibrationEnabled)
+
+        val updatedAch = active.achievements.toMutableMap()
+        updatedAch[achievementId] = rec.copy(claimed = true, claimedAt = System.currentTimeMillis())
+        val updatedProfile = active.copy(achievements = updatedAch)
+        val updatedList = cur.profiles.map { if (it.id == active.id) updatedProfile else it }
+        prefs.saveStickmanProfiles(updatedList)
+
+        val def = StickmanAchievementsCatalog.all.firstOrNull { it.id == achievementId }
+        val msg = if (def?.rankTitle != null) {
+            "🎉 Gelaran '${def.rankTitle}' berjaya di-Claim!"
+        } else {
+            "🎉 Lencana '${def?.title ?: ""}' berjaya di-Claim!"
+        }
+        _uiState.update { it.copy(profiles = updatedList) }
+        showAchievementToast(msg)
+    }
+
+    private fun showAchievementToast(msg: String) {
+        toastJob?.cancel()
+        _uiState.update { it.copy(achievementToast = msg) }
+        toastJob = viewModelScope.launch {
+            delay(3200L)
+            _uiState.update { it.copy(achievementToast = null) }
+        }
+    }
+
+    private fun updateActiveProfileStats(transform: (StickmanProfileData, (String) -> Unit) -> StickmanProfileData) {
+        val cur = _uiState.value
+        val active = cur.activeProfile
+        val newlyUnlocked = mutableListOf<String>()
+        val achMap = active.achievements.toMutableMap()
+
+        fun unlock(id: String) {
+            val ex = achMap[id]
+            if (ex == null || !ex.unlocked) {
+                achMap[id] = StickmanAchievementRecord(unlocked = true, claimed = false, claimedAt = 0L)
+                StickmanAchievementsCatalog.all.firstOrNull { it.id == id }?.let { def ->
+                    newlyUnlocked.add(def.rankTitle ?: def.title)
+                }
+            }
+        }
+
+        val modified = transform(active, ::unlock).copy(achievements = achMap)
+        val updatedList = cur.profiles.map { if (it.id == active.id) modified else it }
+        prefs.saveStickmanProfiles(updatedList)
+        _uiState.update { it.copy(profiles = updatedList) }
+
+        if (newlyUnlocked.isNotEmpty()) {
+            showAchievementToast("🏆 Pencapaian Terbuka: ${newlyUnlocked.first()}! Pergi ke Profil untuk Claim.")
+        }
     }
 
     fun openMenu() {
@@ -131,6 +266,9 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         resetBotBrain()
         roundTransitionTimer = 0f
         recordSavedForMatch = false
+        p1BlocksThisMatch = 0
+        p1HitsThisMatch = 0
+        lastP2HitWasSpecial = false
 
         _uiState.update { state ->
             state.copy(
@@ -202,7 +340,7 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         val nextTime = cur.timeSec + dt
 
         // Dalam Start Menu: animasi nafas lembut & kibaran headband secara live tanpa mula lawan
-        if (cur.screenMode == StickmanScreenMode.MENU) {
+        if (cur.screenMode != StickmanScreenMode.PLAYING) {
             val idle1 = cur.p1.idlePhase + dt * 4.2f
             val idle2 = cur.p2.idlePhase + dt * 4.2f
             val pose1 = lerpPose(cur.p1.pose, computeTargetPose(FighterAction.IDLE, 0f, 0f, idle1, 0f), (dt * 12f).coerceIn(0f, 1f))
@@ -268,6 +406,8 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         if (hit1.third > 0f) {
             shakeImpulse = maxOf(shakeImpulse, hit1.third)
             hitsAdded++
+            p1HitsThisMatch++
+            lastP2HitWasSpecial = false
         }
 
         // Semak pukulan jarak dekat Bot -> P1
@@ -277,6 +417,9 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
         if (hit2.third > 0f) {
             shakeImpulse = maxOf(shakeImpulse, hit2.third)
             hitsAdded++
+            if (f1.action == FighterAction.BLOCK) {
+                p1BlocksThisMatch++
+            }
         }
 
         // Bebola Kuasa Khas
@@ -319,7 +462,14 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                     actionDuration = if (blocked) 0.18f else 0.34f,
                     hurtFlash = 0.24f
                 )
-                if (orb.ownerId == 1) f2 = updatedTarget else f1 = updatedTarget
+                if (orb.ownerId == 1) {
+                    f2 = updatedTarget
+                    p1HitsThisMatch++
+                    lastP2HitWasSpecial = true
+                } else {
+                    f1 = updatedTarget
+                    if (blocked) p1BlocksThisMatch++
+                }
                 hitsAdded++
                 shakeImpulse = maxOf(shakeImpulse, if (blocked) 6f else 18f)
                 soundEngine.playSpecialBoom(settings.soundEnabled, settings.vibrationEnabled)
@@ -350,7 +500,59 @@ class StickmanViewModel(application: Application) : AndroidViewModel(application
                 else -> "DOUBLE K.O.!"
             }
 
+            // Kemas kini pencapaian pusingan (Flawless & Kuasa Pemusnah)
+            if (p1WonRound) {
+                val isFlawless = f1.hp >= 100
+                val koBySpecial = lastP2HitWasSpecial
+                if (isFlawless || koBySpecial) {
+                    updateActiveProfileStats { prof, unlock ->
+                        if (isFlawless) unlock("FLAWLESS_ROUND")
+                        if (koBySpecial) unlock("SPECIAL_KO")
+                        prof
+                    }
+                }
+            }
+
             if (matchOver) {
+                val p1WonMatch = newP1Wins >= 2
+                updateActiveProfileStats { prof, unlock ->
+                    val newTotalHits = prof.totalHits + p1HitsThisMatch
+                    val newBestBlocks = maxOf(prof.bestBlocksInMatch, p1BlocksThisMatch)
+                    if (newTotalHits >= 100) unlock("TOTAL_HITS_100")
+                    if (p1BlocksThisMatch >= 5) unlock("IRON_WALL")
+
+                    if (p1WonMatch) {
+                        val newWins = prof.wins + 1
+                        val newStreak = prof.currentWinStreak + 1
+                        val newBestStreak = maxOf(prof.bestWinStreak, newStreak)
+                        val newArenas = prof.arenasWonCodes + cur.arenaTheme.code
+
+                        unlock("FIRST_WIN")
+                        for (rank in StickmanAchievementsCatalog.rankList) {
+                            if (newWins >= rank.targetCount) unlock(rank.id)
+                        }
+                        if (cur.botDifficulty == BotDifficulty.HARD) unlock("BEAT_HARD_BOT")
+                        if (newArenas.size >= 3) unlock("ALL_3_ARENAS")
+                        if (newStreak >= 3) unlock("WIN_STREAK_3")
+
+                        prof.copy(
+                            wins = newWins,
+                            currentWinStreak = newStreak,
+                            bestWinStreak = newBestStreak,
+                            totalHits = newTotalHits,
+                            bestBlocksInMatch = newBestBlocks,
+                            arenasWonCodes = newArenas
+                        )
+                    } else {
+                        prof.copy(
+                            losses = prof.losses + 1,
+                            currentWinStreak = 0,
+                            totalHits = newTotalHits,
+                            bestBlocksInMatch = newBestBlocks
+                        )
+                    }
+                }
+
                 saveMatchHistory(
                     p1Name = cur.p1Name,
                     botLabel = botLabel,

@@ -1,5 +1,8 @@
 package com.muzrc.caturmy.fighting
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -20,6 +23,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -28,7 +33,13 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SportsMma
@@ -43,6 +54,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,6 +63,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,6 +93,9 @@ import com.muzrc.caturmy.ui.theme.DeepSurface
 import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.hypot
@@ -95,7 +111,8 @@ fun StickmanGameScreen(
     uiState: StickmanUiState,
     viewModel: StickmanViewModel
 ) {
-    var showNameDialog by remember { mutableStateOf(false) }
+    var showCreateProfileDialog by remember { mutableStateOf(false) }
+    var showEditProfileDialog by remember { mutableStateOf(false) }
     var showSettingsDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
@@ -115,30 +132,82 @@ fun StickmanGameScreen(
         onDispose { viewModel.clearAllInputs() }
     }
 
-    when (uiState.screenMode) {
-        StickmanScreenMode.MENU -> StickmanStartMenuScreen(
-            uiState = uiState,
-            onEditName = { showNameDialog = true },
-            onSelectDifficulty = { diff -> viewModel.updateOptions(diff, uiState.arenaTheme) },
-            onSelectArena = { arena -> viewModel.updateOptions(uiState.botDifficulty, arena) },
-            onStartMatch = { viewModel.startMatchFromMenu() }
-        )
-        StickmanScreenMode.PLAYING -> StickmanPlayingScreen(
-            uiState = uiState,
-            viewModel = viewModel,
-            onEditName = { showNameDialog = true },
-            onOpenSettings = { showSettingsDialog = true },
-            onBackToMenu = { viewModel.openMenu() }
+    Box(modifier = Modifier.fillMaxSize()) {
+        when (uiState.screenMode) {
+            StickmanScreenMode.MENU -> StickmanStartMenuScreen(
+                uiState = uiState,
+                onOpenProfile = { viewModel.openProfile() },
+                onSelectDifficulty = { diff -> viewModel.updateOptions(diff, uiState.arenaTheme) },
+                onSelectArena = { arena -> viewModel.updateOptions(uiState.botDifficulty, arena) },
+                onStartMatch = { viewModel.startMatchFromMenu() }
+            )
+            StickmanScreenMode.PROFILE -> StickmanProfileScreen(
+                uiState = uiState,
+                onBack = { viewModel.openMenu() },
+                onSwitchProfile = { viewModel.switchProfile(it) },
+                onOpenCreateProfile = { showCreateProfileDialog = true },
+                onOpenEditProfile = { showEditProfileDialog = true },
+                onDeleteProfile = { viewModel.deleteProfile(it) },
+                onClaim = { viewModel.claimAchievement(it) }
+            )
+            StickmanScreenMode.PLAYING -> StickmanPlayingScreen(
+                uiState = uiState,
+                viewModel = viewModel,
+                onEditName = { showEditProfileDialog = true },
+                onOpenSettings = { showSettingsDialog = true },
+                onBackToMenu = { viewModel.openMenu() }
+            )
+        }
+
+        // Notifikasi Emas Pencapaian Terbuka / Di-Claim
+        AnimatedVisibility(
+            visible = uiState.achievementToast != null,
+            enter = fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 14.dp, start = 16.dp, end = 16.dp)
+        ) {
+            uiState.achievementToast?.let { toast ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Color(0xF02B1D00)),
+                    border = BorderStroke(2.dp, SpecialGold),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text(
+                        text = toast,
+                        color = SpecialGold,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp,
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)
+                    )
+                }
+            }
+        }
+    }
+
+    if (showCreateProfileDialog) {
+        StickmanProfileFormDialog(
+            title = "Tambah Profil Pejuang Baharu",
+            initialName = "",
+            initialAvatarId = 0,
+            onDismiss = { showCreateProfileDialog = false },
+            onSave = { name, avId ->
+                viewModel.createProfile(name, avId)
+                showCreateProfileDialog = false
+            }
         )
     }
 
-    if (showNameDialog) {
-        StickmanNameDialog(
-            currentName = uiState.p1Name,
-            onDismiss = { showNameDialog = false },
-            onSave = { name ->
-                viewModel.savePlayerName(name)
-                showNameDialog = false
+    if (showEditProfileDialog) {
+        StickmanProfileFormDialog(
+            title = "Sunting Profil Pejuang",
+            initialName = uiState.activeProfile.name,
+            initialAvatarId = uiState.activeProfile.avatarId,
+            onDismiss = { showEditProfileDialog = false },
+            onSave = { name, avId ->
+                viewModel.updateActiveProfile(name, avId)
+                showEditProfileDialog = false
             }
         )
     }
@@ -158,11 +227,15 @@ fun StickmanGameScreen(
 @Composable
 private fun StickmanStartMenuScreen(
     uiState: StickmanUiState,
-    onEditName: () -> Unit,
+    onOpenProfile: () -> Unit,
     onSelectDifficulty: (BotDifficulty) -> Unit,
     onSelectArena: (ArenaTheme) -> Unit,
     onStartMatch: () -> Unit
 ) {
+    val active = uiState.activeProfile
+    val avatar = StickmanAvatar.fromId(active.avatarId)
+    val unclaimed = active.unclaimedCount()
+
     BoxWithConstraints(
         modifier = Modifier
             .fillMaxSize()
@@ -170,7 +243,6 @@ private fun StickmanStartMenuScreen(
     ) {
         val isWide = maxWidth >= 600.dp
 
-        // 1. Latar Pratonton Live Arena + Pejuang Bernafas Real-Time!
         Canvas(modifier = Modifier.fillMaxSize()) {
             val sx = size.width / StickmanViewModel.WORLD_W
             val floorPx = size.height * 0.80f
@@ -183,7 +255,6 @@ private fun StickmanStartMenuScreen(
             drawMartialFighter(uiState.p1, sx, unitY, floorPx, fighterH, uiState.timeSec)
             drawMartialFighter(uiState.p2, sx, unitY, floorPx, fighterH, uiState.timeSec)
 
-            // Lapisan gelap lut sinar supaya kad menu tajam dan senang dibaca
             drawRect(
                 brush = Brush.verticalGradient(
                     colors = listOf(Color(0x99060912), Color(0xBB060912), Color(0xDD060912))
@@ -192,7 +263,6 @@ private fun StickmanStartMenuScreen(
             )
         }
 
-        // 2. Kandungan Menu Utama Laga Lidi
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -201,7 +271,6 @@ private fun StickmanStartMenuScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Tajuk LAGA LIDI
             Card(
                 colors = CardDefaults.cardColors(containerColor = Color(0xCC0D1322)),
                 border = BorderStroke(2.dp, P1Cyan),
@@ -227,7 +296,7 @@ private fun StickmanStartMenuScreen(
                             letterSpacing = 2.sp
                         )
                         Text(
-                            text = "1P VS BOT • BEST OF 3 • OFFLINE",
+                            text = "1P VS BOT • BEST OF 3 • MULTI-PROFIL",
                             color = P1Cyan,
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold
@@ -236,43 +305,79 @@ private fun StickmanStartMenuScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
             Column(
                 modifier = Modifier.fillMaxWidth(if (isWide) 0.72f else 1f),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                // Kad Nama Pejuang
+                // Kad Profil Aktif (Avatar, Nama, Gelaran & Butang Profil / Tukar Pemain)
                 Card(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { onEditName() },
+                        .clickable { onOpenProfile() },
                     colors = CardDefaults.cardColors(containerColor = Color(0xDD121826)),
-                    border = BorderStroke(1.5.dp, BorderGray),
+                    border = BorderStroke(1.5.dp, if (unclaimed > 0) SpecialGold else avatar.ringColor),
                     shape = RoundedCornerShape(14.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Column {
-                            Text("NAMA PEJUANG ANDA", color = MutedText, fontSize = 10.sp, fontWeight = FontWeight.Bold)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .background(avatar.bgColor, CircleShape)
+                                .border(2.dp, avatar.ringColor, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(avatar.emoji, fontSize = 24.sp)
+                        }
+
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = uiState.p1Name,
-                                color = P1Cyan,
+                                text = active.name,
+                                color = PureWhite,
                                 fontSize = 16.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "👑 ${active.currentClaimedRankTitle()}",
+                                color = SpecialGold,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "Menang: ${active.wins}  •  Piala: ${active.claimedCount()}/14",
+                                color = MutedText,
+                                fontSize = 10.sp
                             )
                         }
+
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .background(DeepSurface, RoundedCornerShape(10.dp))
+                                .border(1.dp, P1Cyan, RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 7.dp)
                         ) {
-                            Icon(Icons.Default.Edit, contentDescription = "Tukar Nama", tint = PureWhite, modifier = Modifier.size(16.dp))
-                            Text("Tukar", color = PureWhite, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                            Icon(Icons.Default.Person, contentDescription = "Profil", tint = P1Cyan, modifier = Modifier.size(16.dp))
+                            Text("Profil", color = PureWhite, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            if (unclaimed > 0) {
+                                Box(
+                                    modifier = Modifier
+                                        .background(P2Red, CircleShape)
+                                        .padding(horizontal = 5.dp, vertical = 1.dp)
+                                ) {
+                                    Text("$unclaimed", color = PureWhite, fontSize = 9.sp, fontWeight = FontWeight.Black)
+                                }
+                            }
                         }
                     }
                 }
@@ -387,7 +492,6 @@ private fun StickmanStartMenuScreen(
 
                 Spacer(modifier = Modifier.height(4.dp))
 
-                // Butang Besar MULA LAWAN!
                 Button(
                     onClick = onStartMatch,
                     modifier = Modifier
@@ -403,6 +507,399 @@ private fun StickmanStartMenuScreen(
             }
         }
     }
+}
+
+@Composable
+private fun StickmanProfileScreen(
+    uiState: StickmanUiState,
+    onBack: () -> Unit,
+    onSwitchProfile: (String) -> Unit,
+    onOpenCreateProfile: () -> Unit,
+    onOpenEditProfile: () -> Unit,
+    onDeleteProfile: (String) -> Unit,
+    onClaim: (String) -> Unit
+) {
+    val active = uiState.activeProfile
+    val avatar = StickmanAvatar.fromId(active.avatarId)
+    val df = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
+
+    val rankItems = remember { StickmanAchievementsCatalog.all.filter { it.category == StickmanAchievementCategory.RANK } }
+    val combatItems = remember { StickmanAchievementsCatalog.all.filter { it.category == StickmanAchievementCategory.COMBAT } }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(PureBlack)
+            .verticalScroll(rememberScrollState())
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Header Balik ke Start Menu
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .background(CardSurface, RoundedCornerShape(10.dp))
+                    .border(1.dp, P1Cyan, RoundedCornerShape(10.dp))
+                    .clickable { onBack() },
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(Icons.Default.ArrowBack, contentDescription = "Kembali", tint = P1Cyan, modifier = Modifier.size(20.dp))
+            }
+            Text("Profil & Piala Laga Lidi", color = PureWhite, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold)
+        }
+
+        // Bar Tukar Profil / Tambah Pemain Baharu
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            uiState.profiles.forEach { prof ->
+                val isSel = prof.id == active.id
+                val av = StickmanAvatar.fromId(prof.avatarId)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (isSel) P1Cyan else CardSurface)
+                        .border(1.5.dp, if (isSel) P1Cyan else BorderGray, RoundedCornerShape(22.dp))
+                        .clickable { onSwitchProfile(prof.id) }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(av.emoji, fontSize = 15.sp)
+                    Text(
+                        text = prof.name,
+                        color = if (isSel) PureBlack else PureWhite,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(22.dp))
+                    .background(DeepSurface)
+                    .border(1.5.dp, SpecialGold, RoundedCornerShape(22.dp))
+                    .clickable { onOpenCreateProfile() }
+                    .padding(horizontal = 12.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Icon(Icons.Default.Add, contentDescription = "Tambah", tint = SpecialGold, modifier = Modifier.size(16.dp))
+                Text("Tambah Profil", color = SpecialGold, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            }
+        }
+
+        // Kad Profil Aktif Besar
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = CardSurface),
+            border = BorderStroke(2.dp, SpecialGold),
+            shape = RoundedCornerShape(16.dp)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(74.dp)
+                        .background(avatar.bgColor, CircleShape)
+                        .border(3.dp, SpecialGold, CircleShape)
+                        .clickable { onOpenEditProfile() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(avatar.emoji, fontSize = 36.sp)
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.clickable { onOpenEditProfile() }
+                    ) {
+                        Text(active.name, color = PureWhite, fontSize = 20.sp, fontWeight = FontWeight.Black)
+                        Icon(Icons.Default.Edit, contentDescription = "Sunting", tint = P1Cyan, modifier = Modifier.size(16.dp))
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Box(
+                        modifier = Modifier
+                            .background(Color(0xFF3A2800), RoundedCornerShape(20.dp))
+                            .border(1.5.dp, SpecialGold, RoundedCornerShape(20.dp))
+                            .padding(horizontal = 14.dp, vertical = 4.dp)
+                    ) {
+                        Text("👑 ${active.currentClaimedRankTitle()}", color = SpecialGold, fontWeight = FontWeight.ExtraBold, fontSize = 12.sp)
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    StickmanStatBox("Menang", "${active.wins}", Color(0xFF69F0AE), Modifier.weight(1f))
+                    StickmanStatBox("Rentak", "${active.bestWinStreak}", SpecialGold, Modifier.weight(1f))
+                    StickmanStatBox("Pukulan", "${active.totalHits}", P1Cyan, Modifier.weight(1f))
+                    StickmanStatBox("Piala", "${active.claimedCount()}/14", Color(0xFFFF7043), Modifier.weight(1f))
+                }
+
+                if (uiState.profiles.size > 1) {
+                    OutlinedButton(
+                        onClick = { onDeleteProfile(active.id) },
+                        border = BorderStroke(1.dp, P2Red),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = P2Red),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text("Padam Profil Ini", fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+
+        // Bahagian A: 6 Pangkat & Gelaran
+        Text("👑 Pangkat & Gelaran (1 – 100 Menang)", color = SpecialGold, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+        rankItems.forEach { def ->
+            val rec = active.achievements[def.id] ?: StickmanAchievementRecord()
+            StickmanAchievementRow(
+                def = def,
+                record = rec,
+                currentProgress = active.wins.coerceAtMost(def.targetCount),
+                dateFormat = df,
+                onClaim = { onClaim(def.id) }
+            )
+        }
+
+        HorizontalDivider(color = BorderGray, modifier = Modifier.padding(vertical = 4.dp))
+
+        // Bahagian B: 8 Lencana Cabaran Kombat
+        Text("🏆 Lencana Cabaran Kombat", color = P1Cyan, fontWeight = FontWeight.ExtraBold, fontSize = 14.sp)
+        combatItems.forEach { def ->
+            val rec = active.achievements[def.id] ?: StickmanAchievementRecord()
+            val curProg = when (def.id) {
+                "ALL_3_ARENAS" -> active.arenasWonCodes.size.coerceAtMost(3)
+                "IRON_WALL" -> active.bestBlocksInMatch.coerceAtMost(5)
+                "WIN_STREAK_3" -> active.bestWinStreak.coerceAtMost(3)
+                "TOTAL_HITS_100" -> active.totalHits.coerceAtMost(100)
+                else -> if (rec.unlocked) def.targetCount else 0
+            }
+            StickmanAchievementRow(
+                def = def,
+                record = rec,
+                currentProgress = curProg,
+                dateFormat = df,
+                onClaim = { onClaim(def.id) }
+            )
+        }
+    }
+}
+
+@Composable
+private fun StickmanStatBox(label: String, value: String, color: Color, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .background(DeepSurface, RoundedCornerShape(10.dp))
+            .border(1.dp, color.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+            .padding(vertical = 7.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(value, color = color, fontWeight = FontWeight.Black, fontSize = 15.sp)
+        Text(label, color = MutedText, fontSize = 10.sp)
+    }
+}
+
+@Composable
+private fun StickmanAchievementRow(
+    def: StickmanAchievementDef,
+    record: StickmanAchievementRecord,
+    currentProgress: Int,
+    dateFormat: SimpleDateFormat,
+    onClaim: () -> Unit
+) {
+    val canClaim = record.unlocked && !record.claimed
+    val isClaimed = record.claimed
+    val borderColor = when {
+        canClaim -> SpecialGold
+        isClaimed -> def.badgeColor
+        else -> BorderGray
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isClaimed) Color(0xFF162238) else if (canClaim) Color(0xFF2B2412) else CardSurface
+        ),
+        border = BorderStroke(if (canClaim || isClaimed) 1.8.dp else 1.dp, borderColor),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(42.dp)
+                    .background(
+                        if (isClaimed || canClaim) def.badgeColor.copy(alpha = 0.22f) else DeepSurface,
+                        CircleShape
+                    )
+                    .border(1.5.dp, if (isClaimed || canClaim) def.badgeColor else BorderGray, CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = when {
+                        isClaimed -> Icons.Default.CheckCircle
+                        canClaim -> Icons.Default.EmojiEvents
+                        else -> Icons.Default.Lock
+                    },
+                    contentDescription = null,
+                    tint = when {
+                        isClaimed -> def.badgeColor
+                        canClaim -> SpecialGold
+                        else -> MutedText
+                    },
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = def.title,
+                    color = if (isClaimed || canClaim) PureWhite else MutedText,
+                    fontWeight = FontWeight.ExtraBold,
+                    fontSize = 13.sp
+                )
+                Text(def.description, color = MutedText, fontSize = 11.sp)
+
+                if (isClaimed) {
+                    val dateStr = if (record.claimedAt > 0L) dateFormat.format(Date(record.claimedAt)) else "-"
+                    Text(
+                        text = "✅ Sudah Di-Claim • Dicapai: $dateStr",
+                        color = Color(0xFF69F0AE),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                } else {
+                    val frac = if (def.targetCount > 0) (currentProgress.toFloat() / def.targetCount.toFloat()).coerceIn(0f, 1f) else 0f
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        LinearProgressIndicator(
+                            progress = { frac },
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(4.dp)),
+                            color = if (canClaim) SpecialGold else def.badgeColor,
+                            trackColor = DeepSurface
+                        )
+                        Text(
+                            text = "$currentProgress/${def.targetCount}",
+                            color = if (canClaim) SpecialGold else MutedText,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+            if (canClaim) {
+                Button(
+                    onClick = onClaim,
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SpecialGold, contentColor = PureBlack),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    Text("Claim", fontWeight = FontWeight.Black, fontSize = 12.sp)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StickmanProfileFormDialog(
+    title: String,
+    initialName: String,
+    initialAvatarId: Int,
+    onDismiss: () -> Unit,
+    onSave: (String, Int) -> Unit
+) {
+    var name by remember { mutableStateOf(initialName) }
+    var selectedAvatar by remember { mutableIntStateOf(initialAvatarId) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = { Text(title, color = PureWhite, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Nama Pejuang") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("Pilih Avatar Pahlawan:", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                val rows = StickmanAvatar.entries.chunked(4)
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    rows.forEach { rowAvatars ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceEvenly
+                        ) {
+                            rowAvatars.forEach { av ->
+                                val isSel = selectedAvatar == av.id
+                                Box(
+                                    modifier = Modifier
+                                        .size(50.dp)
+                                        .background(av.bgColor, CircleShape)
+                                        .border(if (isSel) 3.dp else 1.dp, if (isSel) SpecialGold else BorderGray, CircleShape)
+                                        .clickable { selectedAvatar = av.id },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(av.emoji, fontSize = 24.sp)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onSave(name, selectedAvatar) },
+                colors = ButtonDefaults.buttonColors(containerColor = PureWhite, contentColor = PureBlack)
+            ) {
+                Text("Simpan", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = MutedText)
+            }
+        }
+    )
 }
 
 @Composable

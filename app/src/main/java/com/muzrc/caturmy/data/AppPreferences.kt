@@ -2,6 +2,8 @@ package com.muzrc.caturmy.data
 
 import android.content.Context
 import org.json.JSONArray
+import com.muzrc.caturmy.fighting.StickmanAchievementRecord
+import com.muzrc.caturmy.fighting.StickmanProfileData
 import com.muzrc.caturmy.mario.MarioPower
 import com.muzrc.caturmy.mario.MarioSaveData
 import com.muzrc.caturmy.math.MathAchievementRecord
@@ -320,6 +322,101 @@ class AppPreferences(context: Context) {
         }
     }
 
+
+
+    fun loadStickmanProfiles(defaultName: String = "Pejuang Biru"): List<StickmanProfileData> {
+        val raw = prefs.getString("sm_profiles_json", null)
+        if (raw.isNullOrBlank()) {
+            return listOf(StickmanProfileData(id = "default_p1", name = defaultName.trim().ifEmpty { "Pejuang Biru" }))
+        }
+        return try {
+            val arr = JSONArray(raw)
+            val list = mutableListOf<StickmanProfileData>()
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val achMap = mutableMapOf<String, StickmanAchievementRecord>()
+                val achObj = o.optJSONObject("achievements")
+                if (achObj != null) {
+                    val keys = achObj.keys()
+                    while (keys.hasNext()) {
+                        val k = keys.next()
+                        val item = achObj.optJSONObject(k)
+                        if (item != null) {
+                            achMap[k] = StickmanAchievementRecord(
+                                unlocked = item.optBoolean("unlocked", false),
+                                claimed = item.optBoolean("claimed", false),
+                                claimedAt = item.optLong("claimedAt", 0L)
+                            )
+                        }
+                    }
+                }
+                val arenasSet = mutableSetOf<String>()
+                val arenasArr = o.optJSONArray("arenasWonCodes")
+                if (arenasArr != null) {
+                    for (j in 0 until arenasArr.length()) {
+                        val code = arenasArr.optString(j, "")
+                        if (code.isNotBlank()) arenasSet.add(code)
+                    }
+                }
+                list.add(
+                    StickmanProfileData(
+                        id = o.optString("id", "p_$i").ifBlank { "p_$i" },
+                        name = o.optString("name", "Pejuang").ifBlank { "Pejuang" },
+                        avatarId = o.optInt("avatarId", 0),
+                        wins = o.optInt("wins", 0).coerceAtLeast(0),
+                        losses = o.optInt("losses", 0).coerceAtLeast(0),
+                        currentWinStreak = o.optInt("currentWinStreak", 0).coerceAtLeast(0),
+                        bestWinStreak = o.optInt("bestWinStreak", 0).coerceAtLeast(0),
+                        totalHits = o.optInt("totalHits", 0).coerceAtLeast(0),
+                        bestBlocksInMatch = o.optInt("bestBlocksInMatch", 0).coerceAtLeast(0),
+                        arenasWonCodes = arenasSet,
+                        achievements = achMap
+                    )
+                )
+            }
+            if (list.isEmpty()) listOf(StickmanProfileData(id = "default_p1", name = defaultName)) else list
+        } catch (_: Exception) {
+            listOf(StickmanProfileData(id = "default_p1", name = defaultName))
+        }
+    }
+
+    fun saveStickmanProfiles(profiles: List<StickmanProfileData>) {
+        val arr = JSONArray()
+        for (p in profiles) {
+            val o = JSONObject()
+            o.put("id", p.id)
+            o.put("name", p.name.trim().ifEmpty { "Pejuang" })
+            o.put("avatarId", p.avatarId)
+            o.put("wins", p.wins)
+            o.put("losses", p.losses)
+            o.put("currentWinStreak", p.currentWinStreak)
+            o.put("bestWinStreak", p.bestWinStreak)
+            o.put("totalHits", p.totalHits)
+            o.put("bestBlocksInMatch", p.bestBlocksInMatch)
+            val arenasArr = JSONArray()
+            p.arenasWonCodes.forEach { arenasArr.put(it) }
+            o.put("arenasWonCodes", arenasArr)
+            val achObj = JSONObject()
+            for ((k, rec) in p.achievements) {
+                val item = JSONObject()
+                item.put("unlocked", rec.unlocked)
+                item.put("claimed", rec.claimed)
+                item.put("claimedAt", rec.claimedAt)
+                achObj.put(k, item)
+            }
+            o.put("achievements", achObj)
+            arr.put(o)
+        }
+        prefs.edit().putString("sm_profiles_json", arr.toString()).apply()
+    }
+
+    fun loadActiveStickmanProfileId(): String {
+        return prefs.getString("sm_active_profile_id", "default_p1") ?: "default_p1"
+    }
+
+    fun saveActiveStickmanProfileId(id: String) {
+        prefs.edit().putString("sm_active_profile_id", id).apply()
+    }
 
     fun loadMathProfile(): MathProfileData {
         val raw = prefs.getString("math_profile_json", null) ?: return MathProfileData()
