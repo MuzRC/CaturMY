@@ -1,10 +1,10 @@
 {
-  "versionCode": 22,
-  "versionName": "1.0.22",
-  "latestVersion": "1.0.22",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.22/CaturMY-v1.0.22-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.22/CaturMY-v1.0.22-signed.apk",
-  "size": 1354424,
-  "releaseNotes": "- chore: tukar nama paparan aplikasi ke RetroMY",
+  "versionCode": 24,
+  "versionName": "1.0.24",
+  "latestVersion": "1.0.24",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.24/CaturMY-v1.0.24-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.24/CaturMY-v1.0.24-signed.apk",
+  "size": 1387192,
+  "releaseNotes": "- feat: tambah game Cabaran Matematik (berwarna, konfeti, bunyi, profil avatar & 16 achievement)",
   "updatedAt": "2026-12-05"
 }
