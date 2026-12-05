@@ -192,6 +192,8 @@ data class MarioUiState(
     val controlScale: Int = 1, // 0 = Kecil, 1 = Sederhana, 2 = Besar
     val bgmEnabled: Boolean = true,
     val maxUnlockedLevel: Int = 0,
+    val isDevSandbox: Boolean = false,
+    val devGodMode: Boolean = false,
     val currentLevelIndex: Int = 0,
     val levelDef: MarioLevelDef = MarioLevels.getLevel(0),
     val tiles: List<List<TileType>> = MarioLevels.getLevel(0).tiles,

@@ -42,6 +42,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     private var fireballCooldown = 0f
     private var nextEntityId = 1L
     private var historySavedForRun = false
+    private var devSelectedPower: MarioPower = MarioPower.SMALL
 
     private val _uiState = MutableStateFlow(MarioUiState())
     val uiState: StateFlow<MarioUiState> = _uiState.asStateFlow()
@@ -104,28 +105,60 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         clearInput()
         stopBgm()
         reloadFromPrefs()
-        _uiState.update { it.copy(screenMode = MarioScreenMode.MENU, isPaused = false, saveNotice = null) }
+        _uiState.update {
+            it.copy(
+                screenMode = MarioScreenMode.MENU,
+                isPaused = false,
+                isDevSandbox = false,
+                devGodMode = false,
+                saveNotice = null
+            )
+        }
     }
 
     fun openSelectLevel() {
         clearInput()
         stopBgm()
         reloadFromPrefs()
-        _uiState.update { it.copy(screenMode = MarioScreenMode.SELECT_LEVEL, isPaused = false, saveNotice = null) }
+        _uiState.update {
+            it.copy(
+                screenMode = MarioScreenMode.SELECT_LEVEL,
+                isPaused = false,
+                isDevSandbox = false,
+                devGodMode = false,
+                saveNotice = null
+            )
+        }
     }
 
     fun openSaveGameScreen() {
         clearInput()
         stopBgm()
         reloadFromPrefs()
-        _uiState.update { it.copy(screenMode = MarioScreenMode.SAVE_GAME, isPaused = false, saveNotice = null) }
+        _uiState.update {
+            it.copy(
+                screenMode = MarioScreenMode.SAVE_GAME,
+                isPaused = false,
+                isDevSandbox = false,
+                devGodMode = false,
+                saveNotice = null
+            )
+        }
     }
 
     fun openSettingsScreen() {
         clearInput()
         stopBgm()
         reloadFromPrefs()
-        _uiState.update { it.copy(screenMode = MarioScreenMode.SETTINGS, isPaused = false, saveNotice = null) }
+        _uiState.update {
+            it.copy(
+                screenMode = MarioScreenMode.SETTINGS,
+                isPaused = false,
+                isDevSandbox = false,
+                devGodMode = false,
+                saveNotice = null
+            )
+        }
     }
 
     fun startOrContinueFromMenu() {
@@ -171,10 +204,82 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 isPaused = false,
                 isGameOver = false,
                 isAllCleared = false,
+                isDevSandbox = false,
+                devGodMode = false,
                 maxUnlockedLevel = maxUnlocked
             )
         }
         playThemeOnceForCurrentLevel()
+    }
+
+    // =========================================================================
+    // MOD UJIAN SANDBOX (MENU RAHSIA DEV - TIADA KESAN PADA KEMAJUAN SEBENAR)
+    // =========================================================================
+    fun startDevTestLevel(
+        levelIndex: Int,
+        startPower: MarioPower = devSelectedPower,
+        godMode: Boolean = _uiState.value.devGodMode
+    ) {
+        val safeIdx = levelIndex.coerceIn(0, MarioLevels.allLevels.lastIndex)
+        val def = MarioLevels.getLevel(safeIdx)
+        devSelectedPower = startPower
+        clearInput()
+        historySavedForRun = true
+        loadLevelInternal(
+            levelIndex = safeIdx,
+            lives = 99,
+            coins = 0,
+            score = 0,
+            power = startPower,
+            spawnX = 2.5f,
+            spawnY = 10.0f,
+            customBanner = "MOD UJIAN • WORLD ${def.code} • ${def.title.uppercase()}"
+        )
+        _uiState.update {
+            it.copy(
+                screenMode = MarioScreenMode.PLAYING,
+                isPaused = false,
+                isGameOver = false,
+                isAllCleared = false,
+                isDevSandbox = true,
+                devGodMode = godMode
+            )
+        }
+        playThemeOnceForCurrentLevel()
+    }
+
+    fun restartCurrentLevel() {
+        val cur = _uiState.value
+        if (cur.isDevSandbox) {
+            startDevTestLevel(
+                levelIndex = cur.currentLevelIndex,
+                startPower = devSelectedPower,
+                godMode = cur.devGodMode
+            )
+        } else {
+            startFreshGame(if (cur.isAllCleared) 0 else cur.currentLevelIndex)
+        }
+    }
+
+    fun setDevGodMode(enabled: Boolean) {
+        val cur = _uiState.value
+        if (!cur.isDevSandbox) return
+        _uiState.update { it.copy(devGodMode = enabled) }
+    }
+
+    fun setDevPower(power: MarioPower) {
+        val cur = _uiState.value
+        if (!cur.isDevSandbox) return
+        devSelectedPower = power
+        val p = cur.player
+        val oldH = p.height
+        val newH = if (power == MarioPower.SMALL) 0.92f else 1.62f
+        val adjustedY = (p.y - (newH - oldH)).coerceAtLeast(0.5f)
+        _uiState.update {
+            it.copy(
+                player = p.copy(power = power, y = adjustedY)
+            )
+        }
     }
 
     fun loadSavedGame() {
@@ -202,6 +307,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 isPaused = false,
                 isGameOver = false,
                 isAllCleared = false,
+                isDevSandbox = false,
+                devGodMode = false,
                 maxUnlockedLevel = syncedUnlocked,
                 statusBanner = "SIMPANAN DIMUAT • WORLD ${MarioLevels.getLevel(safeIdx).code}",
                 bannerTimer = 1.6f
@@ -213,6 +320,12 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     fun saveCurrentProgress() {
         val cur = _uiState.value
         if (cur.isGameOver) return
+        if (cur.isDevSandbox) {
+            _uiState.update {
+                it.copy(saveNotice = "Simpanan dimatikan dalam Mod Ujian (Sandbox).")
+            }
+            return
+        }
         val data = MarioSaveData(
             exists = true,
             levelIndex = cur.currentLevelIndex,
@@ -366,7 +479,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =========================================================================
-    // GELUNG SIMULASI 60FPS + FIZIK KHAS 12 DUNIA
+    // GELUNG SIMULASI 60FPS + FIZIK KHAS 12 DUNIA + SANDBOX
     // =========================================================================
     fun stepFrame(dtRaw: Float) {
         val cur = _uiState.value
@@ -396,7 +509,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             coinCount += n
             if (coinCount >= 100) {
                 coinCount -= 100
-                lives += 1
+                if (!cur.isDevSandbox) lives += 1
                 soundEngine.playMario1Up(sfx, vib)
                 newParticles.add(
                     MarioParticle(
@@ -422,7 +535,20 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             p = p.copy(y = ny, vy = nvy, deadTimer = nextDeadTimer)
 
             if (nextDeadTimer >= 1.55f) {
-                if (lives > 1) {
+                if (cur.isDevSandbox) {
+                    // Mod Ujian Sandbox: respawn terus dengan kuasa ujian tanpa Game Over & tanpa ubah rekod
+                    loadLevelInternal(
+                        levelIndex = cur.currentLevelIndex,
+                        lives = 99,
+                        coins = coinCount,
+                        score = score,
+                        power = devSelectedPower,
+                        spawnX = 2.5f,
+                        spawnY = 10.0f,
+                        customBanner = "MOD UJIAN • ULANG WORLD ${cur.levelDef.code}"
+                    )
+                    playThemeOnceForCurrentLevel()
+                } else if (lives > 1) {
                     loadLevelInternal(
                         levelIndex = cur.currentLevelIndex,
                         lives = lives - 1,
@@ -432,7 +558,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         spawnX = 2.5f,
                         spawnY = 10.0f
                     )
-                    // Main sekali tema dunia semasa bila player ulang semula lepas mati
                     playThemeOnceForCurrentLevel()
                 } else {
                     stopBgm()
@@ -475,8 +600,37 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             )
 
             if (slideTimer >= 2.2f) {
-                prefs.updateMarioBestScore(cur.currentLevelIndex, score)
                 val nextLevel = cur.currentLevelIndex + 1
+                if (cur.isDevSandbox) {
+                    // Mod Sandbox: terus sambung ujian ke dunia seterusnya TANPA unlock / save / rekod skor!
+                    if (nextLevel < MarioLevels.allLevels.size) {
+                        val nextDef = MarioLevels.getLevel(nextLevel)
+                        loadLevelInternal(
+                            levelIndex = nextLevel,
+                            lives = 99,
+                            coins = coinCount,
+                            score = score,
+                            power = p.power,
+                            spawnX = 2.5f,
+                            spawnY = 10.0f,
+                            customBanner = "MOD UJIAN • WORLD ${nextDef.code} • ${nextDef.title.uppercase()}"
+                        )
+                        playThemeOnceForCurrentLevel()
+                    } else {
+                        stopBgm()
+                        _uiState.update {
+                            it.copy(
+                                score = score,
+                                isAllCleared = true,
+                                statusBanner = "MOD UJIAN TAMAT! (KEMAJUAN ASAL SELAMAT)",
+                                bannerTimer = 6f
+                            )
+                        }
+                    }
+                    return
+                }
+
+                prefs.updateMarioBestScore(cur.currentLevelIndex, score)
                 if (nextLevel < MarioLevels.allLevels.size) {
                     val prevUnlocked = prefs.loadMarioMaxUnlockedLevel()
                     val updatedMaxUnlocked = prefs.unlockMarioLevel(nextLevel)
@@ -516,7 +670,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                             bestScores = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS)
                         )
                     }
-                    // Main sekali tema dunia baru sampai habis tanpa loop
                     playThemeOnceForCurrentLevel()
                 } else {
                     stopBgm()
@@ -546,7 +699,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // 3. Pemasa Tahap (Tiada lagi trigger BGM hurry-up di tengah permainan)
+        // 3. Pemasa Tahap
         val nextTimeLeft = (cur.timeLeft - dt).coerceAtLeast(0f)
         if (nextTimeLeft <= 0f) {
             stopBgm()
@@ -612,7 +765,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             if (abs(vx) <= dec * dt) vx = 0f else vx -= (if (vx > 0f) 1f else -1f) * dec * dt
         }
 
-        // Angin Gurun (2-1) & Tarikan Kosmik (3-3)
         if (phys.windAccel != 0f) {
             val windFactor = when {
                 !p.onGround -> 0.85f
@@ -624,13 +776,11 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Lompat (tahan A untuk lompatan lebih tinggi!)
         if (justPressedJump && p.onGround) {
             vy = JUMP_VELOCITY - (abs(vx) * 0.14f)
             soundEngine.playMarioJump(sfx, vib)
         }
 
-        // Tembak Bebola Api bila Fire Mario tekan B
         val fireballs = cur.fireballs.toMutableList()
         if (justPressedRun && p.power == MarioPower.FIRE && fireballCooldown <= 0f && fireballs.size < 2) {
             fireballCooldown = 0.28f
@@ -651,7 +801,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         val maxFallEff = MAX_FALL_SPEED * (0.78f + 0.22f * phys.gravityScale)
         vy = (vy + activeGravity * dt).coerceAtMost(maxFallEff)
 
-        // Gerak & perlanggaran paksi X
         var nx = (p.x + vx * dt).coerceAtLeast(0.2f)
         if (vx > 0f) {
             val rightCol = floor(nx + p.width).toInt()
@@ -671,7 +820,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Gerak & perlanggaran paksi Y + tanduk blok dari bawah
         var ny = p.y + vy * dt
         var onGround = false
         val newItems = cur.items.toMutableList()
@@ -748,7 +896,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Jatuh ke dalam jurang / lava -> mati
+        // Jatuh ke dalam jurang / lava -> mati (termasuk dalam Mod Ujian supaya jarak lompatan boleh diuji)
         if (ny > MarioLevels.ROWS + 0.6f) {
             stopBgm()
             soundEngine.playMarioHurt(sfx, vib)
@@ -903,7 +1051,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 8. Kemas kini Musuh (Goomba & Koopa Troopa) + interaksi dengan Mario
+        // 8. Kemas kini Musuh (Goomba & Koopa Troopa) + interaksi dengan Mario (Kebal Musuh jika devGodMode)
         val activeCamLeft = cur.cameraX - 4f
         val activeCamRight = cur.cameraX + 24f
 
@@ -984,7 +1132,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                             MarioParticle(e.x + 0.4f, e.y, 0f, -2.5f, 0xFF69F0AE, 0.20f, 0.50f, 0.50f, textPopup = "+100")
                         )
                     }
-                } else if (p.invulnTimer <= 0f) {
+                } else if (p.invulnTimer <= 0f && !cur.devGodMode) {
                     if (p.power != MarioPower.SMALL) {
                         val oldH = p.height
                         val nextPower = MarioPower.SMALL
@@ -1007,7 +1155,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             enemies[i] = e
         }
 
-        // 9. Semak Garisan Penamat (Tiang Bendera) -> Henti Tema & Buka Tahap Seterusnya!
+        // 9. Semak Garisan Penamat (Tiang Bendera) -> Henti Tema & Buka Tahap (kecuali Mod Sandbox!)
         if (!p.isDead && p.x + p.width >= cur.levelDef.flagCol + 0.25f) {
             stopBgm()
             val heightRatio = ((MarioLevels.ROWS - 3 - p.y) / 8f).coerceIn(0.15f, 1.0f)
@@ -1016,15 +1164,16 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             soundEngine.playMarioStageClear(sfx, vib)
 
             val nextLevelIdx = cur.currentLevelIndex + 1
-            val updatedUnlocked = if (nextLevelIdx < MarioLevels.allLevels.size) {
+            val updatedUnlocked = if (!cur.isDevSandbox && nextLevelIdx < MarioLevels.allLevels.size) {
                 prefs.unlockMarioLevel(nextLevelIdx)
             } else {
                 cur.maxUnlockedLevel
             }
-            val unlockSuffix = if (nextLevelIdx < MarioLevels.allLevels.size && updatedUnlocked > cur.maxUnlockedLevel) {
-                " • WORLD ${MarioLevels.getLevel(nextLevelIdx).code} TERBUKA!"
-            } else {
-                ""
+            val unlockSuffix = when {
+                cur.isDevSandbox -> " (MOD UJIAN)"
+                nextLevelIdx < MarioLevels.allLevels.size && updatedUnlocked > cur.maxUnlockedLevel ->
+                    " • WORLD ${MarioLevels.getLevel(nextLevelIdx).code} TERBUKA!"
+                else -> ""
             }
 
             newParticles.add(
@@ -1136,7 +1285,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             MarioLevelTheme.JUNGLE_NIGHT -> {
-                // Kelip-kelip hutan malam terapung lembut
                 if (Random.nextFloat() < 0.16f) {
                     out.add(
                         MarioParticle(
@@ -1154,7 +1302,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             MarioLevelTheme.DEEP_OCEAN -> {
-                // Buih udara naik dari dasar laut
                 if (Random.nextFloat() < 0.20f) {
                     out.add(
                         MarioParticle(
@@ -1172,7 +1319,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             MarioLevelTheme.SPACE_STATION -> {
-                // Zarah kosmik melintas di angkasa
                 if (Random.nextFloat() < 0.18f) {
                     out.add(
                         MarioParticle(
@@ -1190,7 +1336,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
             MarioLevelTheme.DRAGON_FORTRESS -> {
-                // Bara api magma naik ke udara
                 if (Random.nextFloat() < 0.22f) {
                     out.add(
                         MarioParticle(

@@ -22,7 +22,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
@@ -55,6 +57,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -75,6 +78,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -122,11 +127,19 @@ fun MarioGameScreen(
 // =============================================================================
 // 1. SKRIN MENU UTAMA SUPER MARIO (12 TAHAP HD)
 // =============================================================================
+private const val MARIO_DEV_SECRET_PIN = "0404"
+
 @Composable
 private fun MarioMainMenuScreen(
     uiState: MarioUiState,
     viewModel: MarioViewModel
 ) {
+    var logoTapCount by remember { mutableIntStateOf(0) }
+    var lastLogoTapMs by remember { mutableLongStateOf(0L) }
+    var showPinDialog by remember { mutableStateOf(false) }
+    var showDevMenuDialog by remember { mutableStateOf(false) }
+    val silentInteraction = remember { MutableInteractionSource() }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -145,6 +158,22 @@ private fun MarioMainMenuScreen(
             verticalArrangement = Arrangement.Center
         ) {
             Card(
+                modifier = Modifier.clickable(
+                    interactionSource = silentInteraction,
+                    indication = null
+                ) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastLogoTapMs > 3000L) {
+                        logoTapCount = 1
+                    } else {
+                        logoTapCount += 1
+                    }
+                    lastLogoTapMs = now
+                    if (logoTapCount >= 7) {
+                        logoTapCount = 0
+                        showPinDialog = true
+                    }
+                },
                 colors = CardDefaults.cardColors(containerColor = Color(0xE6B71C1C)),
                 border = BorderStroke(3.dp, MarioGold),
                 shape = RoundedCornerShape(18.dp)
@@ -218,6 +247,304 @@ private fun MarioMainMenuScreen(
             }
         }
     }
+
+    if (showPinDialog) {
+        MarioSecretPinDialog(
+            onDismiss = { showPinDialog = false },
+            onUnlocked = {
+                showPinDialog = false
+                showDevMenuDialog = true
+            }
+        )
+    }
+
+    if (showDevMenuDialog) {
+        MarioSecretDevMenuDialog(
+            maxUnlockedLevel = uiState.maxUnlockedLevel,
+            initialPower = MarioPower.FIRE,
+            initialGodMode = false,
+            onDismiss = { showDevMenuDialog = false },
+            onLaunchLevel = { levelIdx, power, godMode ->
+                showDevMenuDialog = false
+                viewModel.startDevTestLevel(
+                    levelIndex = levelIdx,
+                    startPower = power,
+                    godMode = godMode
+                )
+            }
+        )
+    }
+}
+
+@Composable
+private fun MarioSecretPinDialog(
+    onDismiss: () -> Unit,
+    onUnlocked: () -> Unit
+) {
+    var pinInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Default.Lock, contentDescription = null, tint = MarioGold, modifier = Modifier.size(20.dp))
+                Text("Akses Mod Ujian (PIN)", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Masukkan PIN 4 digit untuk membuka Menu Dev Rahsia (Sandbox).",
+                    color = MutedText,
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = pinInput,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(4)
+                        pinInput = digits
+                        pinError = null
+                        if (digits.length == 4) {
+                            if (digits == MARIO_DEV_SECRET_PIN) {
+                                onUnlocked()
+                            } else {
+                                pinError = "PIN salah! Cuba lagi."
+                            }
+                        }
+                    },
+                    label = { Text("PIN 4 Digit") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                pinError?.let { err ->
+                    Text(err, color = Color(0xFFEF5350), fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (pinInput == MARIO_DEV_SECRET_PIN) {
+                        onUnlocked()
+                    } else {
+                        pinError = "PIN salah! Cuba lagi."
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(containerColor = MarioGold, contentColor = PureBlack)
+            ) {
+                Text("Buka", fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal", color = PureWhite)
+            }
+        }
+    )
+}
+
+@Composable
+private fun MarioSecretDevMenuDialog(
+    maxUnlockedLevel: Int,
+    initialPower: MarioPower,
+    initialGodMode: Boolean,
+    onDismiss: () -> Unit,
+    onLaunchLevel: (Int, MarioPower, Boolean) -> Unit
+) {
+    var chosenPower by remember { mutableStateOf(initialPower) }
+    var godMode by remember { mutableStateOf(initialGodMode) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = CardSurface,
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                Text(
+                    text = "MENU RAHSIA DEV (SANDBOX)",
+                    color = MarioGold,
+                    fontWeight = FontWeight.Black,
+                    fontSize = 16.sp
+                )
+                Text(
+                    text = "Uji mana-mana 12 dunia tanpa ubah tahap kunci, simpanan atau rekod.",
+                    color = MutedText,
+                    fontSize = 11.sp
+                )
+            }
+        },
+        text = {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(410.dp)
+                    .verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                // Pilihan Kuasa Mula
+                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    Text("Kuasa Mula Ujian", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            MarioPower.SMALL to "Kecil",
+                            MarioPower.SUPER to "Super",
+                            MarioPower.FIRE to "Fire"
+                        ).forEach { (pw, label) ->
+                            val selected = chosenPower == pw
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .background(
+                                        if (selected) MarioGold else DeepSurface,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .border(
+                                        1.dp,
+                                        if (selected) MarioGold else BorderGray,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable { chosenPower = pw }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = if (selected) PureBlack else PureWhite,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    fontSize = 12.sp
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Suis Kebal Musuh (God Mode)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(DeepSurface, RoundedCornerShape(10.dp))
+                        .border(1.dp, if (godMode) Color(0xFF69F0AE) else BorderGray, RoundedCornerShape(10.dp))
+                        .clickable { godMode = !godMode }
+                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Kebal Musuh (God Mode)",
+                            color = PureWhite,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp
+                        )
+                        Text(
+                            text = if (godMode) "Aktif • Langgar Goomba/Koopa tiada kerosakan" else "Mati • Kerosakan musuh normal",
+                            color = MutedText,
+                            fontSize = 10.sp
+                        )
+                    }
+                    Switch(
+                        checked = godMode,
+                        onCheckedChange = { godMode = it },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = PureBlack,
+                            checkedTrackColor = Color(0xFF69F0AE),
+                            uncheckedThumbColor = PureWhite,
+                            uncheckedTrackColor = BorderGray
+                        )
+                    )
+                }
+
+                HorizontalDivider(color = BorderGray)
+
+                Text(
+                    text = "Pilih Dunia Untuk Diuji (${MarioLevels.TOTAL_LEVELS} Tahap)",
+                    color = PureWhite,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
+
+                MarioLevels.allLevels.forEach { lvl ->
+                    val accent = levelThemeAccent(lvl.theme)
+                    val isLockedNormally = lvl.index > maxUnlockedLevel
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(DeepSurface, RoundedCornerShape(10.dp))
+                            .border(1.dp, accent.copy(alpha = 0.8f), RoundedCornerShape(10.dp))
+                            .clickable { onLaunchLevel(lvl.index, chosenPower, godMode) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .background(accent.copy(alpha = 0.2f), RoundedCornerShape(8.dp))
+                                .border(1.dp, accent, RoundedCornerShape(8.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = lvl.code,
+                                color = accent,
+                                fontWeight = FontWeight.Black,
+                                fontSize = 13.sp
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = lvl.title,
+                                    color = PureWhite,
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                                if (isLockedNormally) {
+                                    Text(
+                                        text = "LOCKED",
+                                        color = Color(0xFFEF5350),
+                                        fontSize = 9.sp,
+                                        fontWeight = FontWeight.ExtraBold
+                                    )
+                                }
+                            }
+                            Text(
+                                text = lvl.physics.badgeLabel,
+                                color = accent,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Icon(
+                            imageVector = Icons.Default.PlayArrow,
+                            contentDescription = "Uji",
+                            tint = PureWhite,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Tutup", color = MarioGold, fontWeight = FontWeight.Bold)
+            }
+        }
+    )
 }
 
 @Composable
@@ -809,6 +1136,8 @@ private fun MarioPlayingScreen(
     uiState: MarioUiState,
     viewModel: MarioViewModel
 ) {
+    var showDevSwitchDialog by remember { mutableStateOf(false) }
+
     LaunchedEffect(Unit) {
         var lastNanos = 0L
         while (true) {
@@ -857,21 +1186,46 @@ private fun MarioPlayingScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                if (uiState.levelDef.physics.badgeLabel != "Fizik Klasik" && uiState.statusBanner == null) {
-                    Box(
+                if (uiState.statusBanner == null && (uiState.isDevSandbox || uiState.levelDef.physics.badgeLabel != "Fizik Klasik")) {
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(start = 10.dp, top = 8.dp)
-                            .background(Color(0x99000000), RoundedCornerShape(8.dp))
-                            .border(1.dp, levelThemeAccent(uiState.levelDef.theme).copy(alpha = 0.8f), RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(start = 10.dp, top = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text(
-                            text = uiState.levelDef.physics.badgeLabel,
-                            color = levelThemeAccent(uiState.levelDef.theme),
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
+                        if (uiState.isDevSandbox) {
+                            val devTag = if (uiState.devGodMode) "MOD UJIAN • KEBAL" else "MOD UJIAN"
+                            val devColor = if (uiState.devGodMode) Color(0xFF69F0AE) else MarioGold
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xBB000000), RoundedCornerShape(8.dp))
+                                    .border(1.dp, devColor, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = devTag,
+                                    color = devColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        if (uiState.levelDef.physics.badgeLabel != "Fizik Klasik") {
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0x99000000), RoundedCornerShape(8.dp))
+                                    .border(1.dp, levelThemeAccent(uiState.levelDef.theme).copy(alpha = 0.8f), RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = uiState.levelDef.physics.badgeLabel,
+                                    color = levelThemeAccent(uiState.levelDef.theme),
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -895,7 +1249,7 @@ private fun MarioPlayingScreen(
                         if (uiState.isGameOver || uiState.isAllCleared) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Button(
-                                    onClick = { viewModel.startFreshGame(if (uiState.isAllCleared) 0 else uiState.currentLevelIndex) },
+                                    onClick = { viewModel.restartCurrentLevel() },
                                     colors = ButtonDefaults.buttonColors(containerColor = MarioGreen, contentColor = PureWhite)
                                 ) {
                                     Text("Main Semula", fontWeight = FontWeight.Bold, fontSize = 12.sp)
@@ -965,11 +1319,28 @@ private fun MarioPlayingScreen(
         AlertDialog(
             onDismissRequest = { viewModel.togglePause() },
             containerColor = CardSurface,
-            title = { Text("Permainan Dijeda (World ${uiState.levelDef.code})", color = PureWhite, fontWeight = FontWeight.Bold) },
+            title = {
+                Text(
+                    text = if (uiState.isDevSandbox) {
+                        "Mod Ujian Dijeda (World ${uiState.levelDef.code})"
+                    } else {
+                        "Permainan Dijeda (World ${uiState.levelDef.code})"
+                    },
+                    color = if (uiState.isDevSandbox) MarioGold else PureWhite,
+                    fontWeight = FontWeight.Bold
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     Text(
-                        text = "Skor: ${uiState.score} • Syiling: ${uiState.coinCount} • Nyawa: ${uiState.lives}",
+                        text = if (uiState.isDevSandbox) {
+                            "SANDBOX • Kemajuan & kunci asal tidak berubah"
+                        } else {
+                            "Skor: ${uiState.score} • Syiling: ${uiState.coinCount} • Nyawa: ${uiState.lives}"
+                        },
                         color = MarioGold,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold
@@ -990,6 +1361,63 @@ private fun MarioPlayingScreen(
                     ) {
                         Text("Sambung Main", fontWeight = FontWeight.Bold)
                     }
+
+                    if (uiState.isDevSandbox) {
+                        // Kawalan Pantas Mod Ujian (Kebal Musuh + Tukar Kuasa + Tukar Dunia)
+                        OutlinedButton(
+                            onClick = { viewModel.setDevGodMode(!uiState.devGodMode) },
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, if (uiState.devGodMode) Color(0xFF69F0AE) else BorderGray),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                contentColor = if (uiState.devGodMode) Color(0xFF69F0AE) else PureWhite
+                            )
+                        ) {
+                            Text(
+                                text = if (uiState.devGodMode) "Kebal Musuh: HIDUP" else "Kebal Musuh: MATI",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf(
+                                MarioPower.SMALL to "Kecil",
+                                MarioPower.SUPER to "Super",
+                                MarioPower.FIRE to "Fire"
+                            ).forEach { (pw, label) ->
+                                val active = uiState.player.power == pw
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .background(if (active) MarioGold else DeepSurface, RoundedCornerShape(8.dp))
+                                        .border(1.dp, if (active) MarioGold else BorderGray, RoundedCornerShape(8.dp))
+                                        .clickable { viewModel.setDevPower(pw) }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (active) PureBlack else PureWhite,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        fontSize = 11.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        Button(
+                            onClick = { showDevSwitchDialog = true },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = MarioGold, contentColor = PureBlack)
+                        ) {
+                            Icon(Icons.Default.ViewList, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Lompat ke Dunia Lain (1-1..3-4)", fontWeight = FontWeight.Bold)
+                        }
+                    }
+
                     OutlinedButton(
                         onClick = { viewModel.setBgmEnabled(!uiState.bgmEnabled) },
                         modifier = Modifier.fillMaxWidth(),
@@ -1003,17 +1431,21 @@ private fun MarioPlayingScreen(
                             fontWeight = FontWeight.Bold
                         )
                     }
-                    Button(
-                        onClick = { viewModel.saveCurrentProgress() },
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = ButtonDefaults.buttonColors(containerColor = MarioGold, contentColor = PureBlack)
-                    ) {
-                        Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(modifier = Modifier.width(6.dp))
-                        Text("Simpan Permainan (Save)", fontWeight = FontWeight.Bold)
+
+                    if (!uiState.isDevSandbox) {
+                        Button(
+                            onClick = { viewModel.saveCurrentProgress() },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = MarioGold, contentColor = PureBlack)
+                        ) {
+                            Icon(Icons.Default.Save, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Simpan Permainan (Save)", fontWeight = FontWeight.Bold)
+                        }
                     }
+
                     OutlinedButton(
-                        onClick = { viewModel.startFreshGame(uiState.currentLevelIndex) },
+                        onClick = { viewModel.restartCurrentLevel() },
                         modifier = Modifier.fillMaxWidth(),
                         border = BorderStroke(1.dp, BorderGray),
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
@@ -1022,14 +1454,18 @@ private fun MarioPlayingScreen(
                         Spacer(modifier = Modifier.width(6.dp))
                         Text("Mula Semula Tahap")
                     }
-                    OutlinedButton(
-                        onClick = { viewModel.openSelectLevel() },
-                        modifier = Modifier.fillMaxWidth(),
-                        border = BorderStroke(1.dp, BorderGray),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
-                    ) {
-                        Text("Pilih Tahap (Select Level)")
+
+                    if (!uiState.isDevSandbox) {
+                        OutlinedButton(
+                            onClick = { viewModel.openSelectLevel() },
+                            modifier = Modifier.fillMaxWidth(),
+                            border = BorderStroke(1.dp, BorderGray),
+                            colors = ButtonDefaults.outlinedButtonColors(contentColor = PureWhite)
+                        ) {
+                            Text("Pilih Tahap (Select Level)")
+                        }
                     }
+
                     OutlinedButton(
                         onClick = { viewModel.openMenu() },
                         modifier = Modifier.fillMaxWidth(),
@@ -1041,6 +1477,23 @@ private fun MarioPlayingScreen(
                 }
             },
             confirmButton = {}
+        )
+    }
+
+    if (showDevSwitchDialog && uiState.isDevSandbox) {
+        MarioSecretDevMenuDialog(
+            maxUnlockedLevel = uiState.maxUnlockedLevel,
+            initialPower = uiState.player.power,
+            initialGodMode = uiState.devGodMode,
+            onDismiss = { showDevSwitchDialog = false },
+            onLaunchLevel = { levelIdx, power, godMode ->
+                showDevSwitchDialog = false
+                viewModel.startDevTestLevel(
+                    levelIndex = levelIdx,
+                    startPower = power,
+                    godMode = godMode
+                )
+            }
         )
     }
 }
@@ -1113,7 +1566,7 @@ private fun MarioHudTopBar(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Icon(Icons.Default.Favorite, contentDescription = "Nyawa", tint = MarioRed, modifier = Modifier.size(14.dp))
-                Text("×${uiState.lives}", color = PureWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(if (uiState.isDevSandbox) "×∞" else "×${uiState.lives}", color = if (uiState.isDevSandbox) Color(0xFF69F0AE) else PureWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
             }
             Box(
                 modifier = Modifier
