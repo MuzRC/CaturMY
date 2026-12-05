@@ -34,6 +34,10 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Lightbulb
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -68,12 +72,17 @@ import com.muzrc.caturmy.ui.theme.DeepSurface
 import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
+import com.muzrc.caturmy.ui.theme.GlossyGold
+import com.muzrc.caturmy.ui.theme.GlossyObsidianBottom
+import com.muzrc.caturmy.ui.theme.GlossyObsidianTop
+import com.muzrc.caturmy.ui.theme.GlossySilverBorder
 import java.util.Locale
 
 @Composable
 fun WordSearchGameScreen(
     uiState: WordSearchUiState,
-    viewModel: WordSearchViewModel
+    viewModel: WordSearchViewModel,
+    onBackToLobby: () -> Unit = { viewModel.openProfileLobby() }
 ) {
     var showNameDialog by remember { mutableStateOf(false) }
 
@@ -113,6 +122,10 @@ fun WordSearchGameScreen(
                         .fillMaxHeight(),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    WordProfileTopBar(
+                        uiState = uiState,
+                        onBackToLobby = onBackToLobby
+                    )
                     WordTopSwitches(
                         uiState = uiState,
                         onLanguage = { viewModel.setLanguage(it) },
@@ -153,6 +166,10 @@ fun WordSearchGameScreen(
                 verticalArrangement = Arrangement.spacedBy(6.dp),
                 horizontalAlignment = Alignment.CenterHorizontally
             ) {
+                WordProfileTopBar(
+                    uiState = uiState,
+                    onBackToLobby = onBackToLobby
+                )
                 WordTopSwitches(
                     uiState = uiState,
                     onLanguage = { viewModel.setLanguage(it) },
@@ -776,4 +793,80 @@ private fun formatSeconds(sec: Int): String {
     val m = sec / 60
     val s = sec % 60
     return String.format(Locale.US, "%02d:%02d", m, s)
+}
+
+@Composable
+private fun WordProfileTopBar(
+    uiState: WordSearchUiState,
+    onBackToLobby: () -> Unit
+) {
+    val activeProfile = uiState.activeProfile
+    val rank = activeProfile.rank()
+    val hasBadge = uiState.newlyUnlockedCount > 0 || activeProfile.unclaimedAchievementCount > 0
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(GlossyObsidianTop, GlossyObsidianBottom)
+                )
+            )
+            .border(1.dp, GlossySilverBorder.copy(alpha = 0.65f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 8.dp, vertical = 5.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(8.dp))
+                .background(CardSurface)
+                .border(
+                    1.dp,
+                    if (hasBadge) GlossyGold else BorderGray,
+                    RoundedCornerShape(8.dp)
+                )
+                .clickable { onBackToLobby() }
+                .padding(horizontal = 9.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Default.ArrowBack,
+                contentDescription = "Lobi Profil",
+                tint = PureWhite,
+                modifier = Modifier.size(14.dp)
+            )
+            Text(
+                text = "Profil",
+                color = PureWhite,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.Bold
+            )
+            if (hasBadge) {
+                Icon(
+                    imageVector = Icons.Default.EmojiEvents,
+                    contentDescription = "Pencapaian Baru",
+                    tint = GlossyGold,
+                    modifier = Modifier.size(13.dp)
+                )
+            }
+        }
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            WordSearchAvatarBadge(avatarId = activeProfile.avatarId, size = 24.dp)
+            Text(
+                text = "${activeProfile.name} • ${rank.title}",
+                color = PureWhite,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
 }

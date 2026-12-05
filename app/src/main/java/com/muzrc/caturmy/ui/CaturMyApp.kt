@@ -139,6 +139,10 @@ import com.muzrc.caturmy.ui.theme.PureWhite
 import com.muzrc.caturmy.updater.UpdateManager
 import com.muzrc.caturmy.wordsearch.WordSearchGameScreen
 import com.muzrc.caturmy.wordsearch.WordSearchViewModel
+import com.muzrc.caturmy.wordsearch.WordSearchProfileLobbyScreen
+import com.muzrc.caturmy.wordsearch.WordSearchProfileSelectScreen
+import com.muzrc.caturmy.wordsearch.WordSearchScreenPhase
+import com.muzrc.caturmy.wordsearch.WordSearchUiState
 import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -250,6 +254,7 @@ fun CaturMyApp(
                             ActiveGame.CHESS -> viewModel.openProfileSelector()
                             ActiveGame.DAM -> damViewModel.openProfileSelector()
                             ActiveGame.SNAKES -> snakesViewModel.openProfileSelector()
+                            ActiveGame.WORD_SEARCH -> wordSearchViewModel.openProfileSelector()
                             else -> Unit
                         }
                         selectedTab = 1
@@ -259,7 +264,7 @@ fun CaturMyApp(
                     ActiveGame.CHESS -> ChessModuleHost(uiState = uiState, viewModel = viewModel)
                     ActiveGame.DAM -> DamModuleHost(uiState = damState, viewModel = damViewModel)
                     ActiveGame.SNAKES -> SnakesModuleHost(uiState = snakesState, viewModel = snakesViewModel)
-                    ActiveGame.WORD_SEARCH -> WordSearchGameScreen(
+                    ActiveGame.WORD_SEARCH -> WordSearchModuleHost(
                         uiState = wordState,
                         viewModel = wordSearchViewModel
                     )
@@ -442,7 +447,7 @@ private fun GamesLobbyScreen(
 
         GameLobbyCard(
             title = "Cari Kata / Word Search",
-            subtitle = "Solo, 2P & Lumba Bot • Dwibahasa BM/EN • 512+ Kata",
+            subtitle = "Profil, Pingat & Pencapaian • Solo, 2P & Bot • Dwibahasa BM/EN",
             badge = "1-2P / Bot",
             icon = Icons.Default.Search,
             accentColor = PureWhite,
@@ -1670,4 +1675,38 @@ private fun formatClock(ms: Long): String {
     val min = totalSec / 60L
     val sec = totalSec % 60L
     return String.format(Locale.US, "%02d:%02d", min, sec)
+}
+
+@Composable
+private fun WordSearchModuleHost(uiState: WordSearchUiState, viewModel: WordSearchViewModel) {
+    when (uiState.screenPhase) {
+        WordSearchScreenPhase.SELECT_PROFILE -> WordSearchProfileSelectScreen(
+            uiState = uiState,
+            onSelectProfile = { viewModel.selectProfile(it) },
+            onCreateProfile = { name, avatarId -> viewModel.createProfile(name, avatarId, openLobbyImmediately = true) },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onDeleteProfile = { viewModel.deleteProfile(it) }
+        )
+        WordSearchScreenPhase.PROFILE_LOBBY -> WordSearchProfileLobbyScreen(
+            uiState = uiState,
+            onBackToProfiles = { viewModel.openProfileSelector() },
+            onUpdateProfile = { id, name, avatarId -> viewModel.updateProfile(id, name, avatarId) },
+            onLanguage = { viewModel.setLanguage(it) },
+            onMode = { viewModel.setMode(it) },
+            onCycleBotDifficulty = { viewModel.cycleBotDifficulty() },
+            onDifficulty = { viewModel.setDifficulty(it) },
+            onCategory = { viewModel.setCategory(it) },
+            onSaveOpponentName = { p2 ->
+                viewModel.savePlayerNames(uiState.activeProfile.name, uiState.activeProfile.name, p2)
+            },
+            onStartNewGame = { viewModel.startFreshMatchFromLobby() },
+            onResumeGame = { viewModel.resumeMatchFromLobby() },
+            onClaimAchievement = { viewModel.claimAchievement(it) }
+        )
+        WordSearchScreenPhase.PLAYING -> WordSearchGameScreen(
+            uiState = uiState,
+            viewModel = viewModel,
+            onBackToLobby = { viewModel.openProfileLobby() }
+        )
+    }
 }
