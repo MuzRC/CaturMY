@@ -79,6 +79,45 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(20L)
     }
 
+    // Bunyi khas Laga Lidi (Stickman Fight)
+    fun playFightWhoosh(soundEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateWhoosh(durationMs = 95, gain = 0.48))
+    }
+
+    fun playFightHit(heavy: Boolean, soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) {
+            playPcm(
+                generateImpact(
+                    startFreq = if (heavy) 170.0 else 250.0,
+                    endFreq = if (heavy) 48.0 else 80.0,
+                    durationMs = if (heavy) 145 else 95,
+                    gain = if (heavy) 0.95 else 0.78
+                )
+            )
+        }
+        if (vibrationEnabled) vibrate(if (heavy) 45L else 22L)
+    }
+
+    fun playFightBlock(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(920.0, 1240.0), noteMs = 38, gain = 0.55))
+        if (vibrationEnabled) vibrate(15L)
+    }
+
+    fun playSpecialFire(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateLaserCharge(startFreq = 320.0, endFreq = 1180.0, durationMs = 210, gain = 0.80))
+        if (vibrationEnabled) vibrate(40L)
+    }
+
+    fun playSpecialBoom(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateExplosion(durationMs = 310, gain = 0.95))
+        if (vibrationEnabled) vibrate(85L)
+    }
+
+    fun playFightKO(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateSlideDown(startFreq = 420.0, endFreq = 65.0, durationMs = 460, gain = 0.95))
+        if (vibrationEnabled) vibrate(120L)
+    }
+
     private fun generateWoodClick(baseFreq: Double, durationMs: Int, gain: Double): ShortArray {
         val count = (sampleRate * durationMs) / 1000
         val out = ShortArray(count)
@@ -89,6 +128,76 @@ class ChessSoundEngine(private val context: Context) {
                 sin(2.0 * PI * (baseFreq * 2.4) * t) * 0.25 +
                 (Random.nextDouble(-1.0, 1.0) * 0.20 * exp(-t * 140.0))
             val sample = (tone * env * gain * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun generateWhoosh(durationMs: Int, gain: Double): ShortArray {
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        var last = 0.0
+        for (i in 0 until count) {
+            val p = i.toDouble() / count
+            val env = sin(PI * p)
+            val noise = Random.nextDouble(-1.0, 1.0)
+            last = last * 0.72 + noise * 0.28
+            val sample = (last * env * gain * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun generateImpact(startFreq: Double, endFreq: Double, durationMs: Int, gain: Double): ShortArray {
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val p = i.toDouble() / count
+            val freq = startFreq + (endFreq - startFreq) * p
+            phase += 2.0 * PI * freq / sampleRate
+            val env = exp(-p * 6.0)
+            val snap = Random.nextDouble(-1.0, 1.0) * exp(-p * 18.0) * 0.65
+            val thud = sin(phase) * 0.85
+            val sample = ((thud + snap) * env * gain * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun generateLaserCharge(startFreq: Double, endFreq: Double, durationMs: Int, gain: Double): ShortArray {
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val p = i.toDouble() / count
+            val freq = startFreq + (endFreq - startFreq) * (p * p)
+            phase += 2.0 * PI * freq / sampleRate
+            val env = sin(PI * p) * 0.9 + 0.1
+            val wave = sin(phase) * 0.7 + sin(phase * 2.0) * 0.3
+            val sample = (wave * env * gain * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun generateExplosion(durationMs: Int, gain: Double): ShortArray {
+        val count = (sampleRate * durationMs) / 1000
+        val out = ShortArray(count)
+        var phase = 0.0
+        var lowNoise = 0.0
+        for (i in 0 until count) {
+            val p = i.toDouble() / count
+            val freq = 140.0 * (1.0 - p * 0.75)
+            phase += 2.0 * PI * freq / sampleRate
+            lowNoise = lowNoise * 0.82 + Random.nextDouble(-1.0, 1.0) * 0.18
+            val env = exp(-p * 4.2)
+            val mix = sin(phase) * 0.65 + lowNoise * 0.75
+            val sample = (mix * env * gain * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
         }

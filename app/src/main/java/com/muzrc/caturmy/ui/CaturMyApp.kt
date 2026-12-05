@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Undo
 import androidx.compose.material3.AlertDialog
@@ -102,6 +103,8 @@ import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.AppSettings
 import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
+import com.muzrc.caturmy.fighting.StickmanGameScreen
+import com.muzrc.caturmy.fighting.StickmanViewModel
 import com.muzrc.caturmy.snakes.SnakesGameScreen
 import com.muzrc.caturmy.snakes.SnakesViewModel
 import com.muzrc.caturmy.ui.theme.BorderGray
@@ -122,7 +125,8 @@ private enum class ActiveGame {
     CHESS,
     DAM,
     SNAKES,
-    WORD_SEARCH
+    WORD_SEARCH,
+    STICKMAN
 }
 
 @Composable
@@ -130,13 +134,15 @@ fun CaturMyApp(
     viewModel: ChessViewModel = viewModel(),
     damViewModel: DamViewModel = viewModel(),
     snakesViewModel: SnakesViewModel = viewModel(),
-    wordSearchViewModel: WordSearchViewModel = viewModel()
+    wordSearchViewModel: WordSearchViewModel = viewModel(),
+    stickmanViewModel: StickmanViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
     val damState by damViewModel.uiState.collectAsState()
     val snakesState by snakesViewModel.uiState.collectAsState()
     val wordState by wordSearchViewModel.uiState.collectAsState()
+    val stickmanState by stickmanViewModel.uiState.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeGame by remember { mutableStateOf(ActiveGame.CHESS) }
@@ -147,7 +153,8 @@ fun CaturMyApp(
         uiState.matchHistory,
         damState.snapshot.status,
         snakesState.winnerIndex,
-        wordState.isCompleted
+        wordState.isCompleted,
+        stickmanState.isMatchOver
     ) {
         historyList = AppPreferences(context).loadHistory()
     }
@@ -228,6 +235,10 @@ fun CaturMyApp(
                         uiState = wordState,
                         viewModel = wordSearchViewModel
                     )
+                    ActiveGame.STICKMAN -> StickmanGameScreen(
+                        uiState = stickmanState,
+                        viewModel = stickmanViewModel
+                    )
                 }
                 2 -> HistoryScreen(
                     records = historyList,
@@ -262,7 +273,7 @@ private fun GamesLobbyScreen(
     ) {
         Text("CaturMY", color = PureWhite, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold)
         Text(
-            text = "Pilih permainan papan offline (Pass & Play atau Lawan Bot).",
+            text = "Pilih permainan offline (Pass & Play atau Lawan Bot).",
             color = MutedText,
             fontSize = 13.sp
         )
@@ -307,6 +318,16 @@ private fun GamesLobbyScreen(
             accentColor = PureWhite,
             isActive = activeGame == ActiveGame.WORD_SEARCH,
             onClick = { onSelectGame(ActiveGame.WORD_SEARCH) }
+        )
+
+        GameLobbyCard(
+            title = "Laga Lidi / Stickman Fight",
+            subtitle = "1P Vs Bot & 2P • 3 Arena Berwarna • Kuasa Khas ⚡ & Best of 3",
+            badge = "1-2P / Bot",
+            icon = Icons.Default.SportsMma,
+            accentColor = Color(0xFF00E5FF),
+            isActive = activeGame == ActiveGame.STICKMAN,
+            onClick = { onSelectGame(ActiveGame.STICKMAN) }
         )
     }
 }
@@ -602,7 +623,6 @@ private fun ChessSettingsDialog(
         title = { Text("Tetapan Catur", color = PureWhite, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                // Suis Lawan Bot Offline
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1003,11 +1023,13 @@ private fun HistoryScreen(
     val damRecords = remember(records) { records.filter { it.gameType == GameTypes.DAM } }
     val snakesRecords = remember(records) { records.filter { it.gameType == GameTypes.SNAKES } }
     val wordRecords = remember(records) { records.filter { it.gameType == GameTypes.WORD_SEARCH } }
+    val stickmanRecords = remember(records) { records.filter { it.gameType == GameTypes.STICKMAN } }
 
     var expandChess by remember { mutableStateOf(false) }
     var expandDam by remember { mutableStateOf(false) }
     var expandSnakes by remember { mutableStateOf(false) }
     var expandWord by remember { mutableStateOf(false) }
+    var expandStickman by remember { mutableStateOf(false) }
 
     var confirmDeleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -1072,6 +1094,18 @@ private fun HistoryScreen(
             unitLabel = "kata",
             onToggle = { expandWord = !expandWord },
             onRequestDelete = { confirmDeleteTarget = GameTypes.WORD_SEARCH to "Cari Kata" }
+        )
+
+        HistoryAccordionSection(
+            title = "Laga Lidi / Stickman Fight",
+            icon = Icons.Default.SportsMma,
+            accentColor = Color(0xFF00E5FF),
+            records = stickmanRecords,
+            expanded = expandStickman,
+            dateFormat = df,
+            unitLabel = "pukulan",
+            onToggle = { expandStickman = !expandStickman },
+            onRequestDelete = { confirmDeleteTarget = GameTypes.STICKMAN to "Laga Lidi" }
         )
     }
 
@@ -1201,7 +1235,7 @@ private fun HistoryAccordionSection(
                                 shape = RoundedCornerShape(8.dp)
                             ) {
                                 Column(modifier = Modifier.padding(10.dp)) {
-                                    val header = if (rec.gameType == GameTypes.CHESS || rec.gameType == GameTypes.DAM) {
+                                    val header = if (rec.gameType == GameTypes.CHESS || rec.gameType == GameTypes.DAM || rec.gameType == GameTypes.STICKMAN) {
                                         "${rec.whiteName} vs ${rec.blackName}"
                                     } else {
                                         "${rec.whiteName} • ${rec.blackName}"

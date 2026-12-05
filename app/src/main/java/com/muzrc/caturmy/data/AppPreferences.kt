@@ -9,6 +9,7 @@ object GameTypes {
     const val SNAKES = "SNAKES"
     const val WORD_SEARCH = "WORD_SEARCH"
     const val DAM = "DAM"
+    const val STICKMAN = "STICKMAN"
 }
 
 data class AppSettings(
@@ -22,7 +23,7 @@ data class AppSettings(
     val snakesPlayer2Name: String = "Pemain 2",
     val snakesPlayer3Name: String = "Pemain 3",
     val snakesPlayer4Name: String = "Pemain 4",
-    val snakesBotMask: Int = 0, // Bitmask pemain 1..3 adalah Bot (bit 1=P2, bit 2=P3, bit 3=P4)
+    val snakesBotMask: Int = 0,
     // Cari Kata
     val wordSoloName: String = "Pemain Solo",
     val wordPlayer1Name: String = "Pemain 1",
@@ -37,6 +38,12 @@ data class AppSettings(
     val damShowHints: Boolean = true,
     val damVsBot: Boolean = false,
     val damBotLevel: String = "MEDIUM",
+    // Laga Lidi (Stickman Fight)
+    val stickmanP1Name: String = "Pejuang Biru",
+    val stickmanP2Name: String = "Pejuang Merah",
+    val stickmanVsBot: Boolean = true,
+    val stickmanBotLevel: String = "MEDIUM",
+    val stickmanArena: String = "DOJO",
     // Tetapan umum & Catur
     val timeControlMinutes: Int = 10,
     val tabletopMode: Boolean = true,
@@ -91,6 +98,11 @@ class AppPreferences(context: Context) {
             damShowHints = prefs.getBoolean("dam_show_hints", true),
             damVsBot = prefs.getBoolean("dam_vs_bot", false),
             damBotLevel = prefs.getString("dam_bot_level", "MEDIUM") ?: "MEDIUM",
+            stickmanP1Name = prefs.getString("sm_p1_name", "Pejuang Biru") ?: "Pejuang Biru",
+            stickmanP2Name = prefs.getString("sm_p2_name", "Pejuang Merah") ?: "Pejuang Merah",
+            stickmanVsBot = prefs.getBoolean("sm_vs_bot", true),
+            stickmanBotLevel = prefs.getString("sm_bot_level", "MEDIUM") ?: "MEDIUM",
+            stickmanArena = prefs.getString("sm_arena", "DOJO") ?: "DOJO",
             timeControlMinutes = prefs.getInt("time_minutes", 10),
             tabletopMode = prefs.getBoolean("tabletop_mode", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
@@ -124,6 +136,11 @@ class AppPreferences(context: Context) {
             .putBoolean("dam_show_hints", s.damShowHints)
             .putBoolean("dam_vs_bot", s.damVsBot)
             .putString("dam_bot_level", s.damBotLevel)
+            .putString("sm_p1_name", s.stickmanP1Name.trim().ifEmpty { "Pejuang Biru" })
+            .putString("sm_p2_name", s.stickmanP2Name.trim().ifEmpty { "Pejuang Merah" })
+            .putBoolean("sm_vs_bot", s.stickmanVsBot)
+            .putString("sm_bot_level", s.stickmanBotLevel)
+            .putString("sm_arena", s.stickmanArena)
             .putInt("time_minutes", s.timeControlMinutes)
             .putBoolean("tabletop_mode", s.tabletopMode)
             .putBoolean("sound_enabled", s.soundEnabled)
@@ -203,6 +220,27 @@ class AppPreferences(context: Context) {
         )
     }
 
+    fun saveStickmanNames(p1: String, p2: String) {
+        val current = loadSettings()
+        saveSettings(
+            current.copy(
+                stickmanP1Name = p1.trim().ifEmpty { "Pejuang Biru" },
+                stickmanP2Name = p2.trim().ifEmpty { "Pejuang Merah" }
+            )
+        )
+    }
+
+    fun saveStickmanOptions(vsBot: Boolean, botLevel: String, arena: String) {
+        val current = loadSettings()
+        saveSettings(
+            current.copy(
+                stickmanVsBot = vsBot,
+                stickmanBotLevel = botLevel,
+                stickmanArena = arena
+            )
+        )
+    }
+
     fun loadHistory(): List<MatchRecord> {
         val raw = prefs.getString("match_history_json", "[]") ?: "[]"
         return try {
@@ -267,6 +305,7 @@ class AppPreferences(context: Context) {
             whiteName.startsWith("[Dam Ular]") -> GameTypes.SNAKES
             whiteName.startsWith("[Cari Kata]") || whiteName.startsWith("[Word Search]") -> GameTypes.WORD_SEARCH
             whiteName.startsWith("[Dam]") -> GameTypes.DAM
+            whiteName.startsWith("[Laga Lidi]") -> GameTypes.STICKMAN
             else -> GameTypes.CHESS
         }
     }
