@@ -118,6 +118,53 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(120L)
     }
 
+
+    // Bunyi retro 8-bit khas Super Mario
+    fun playMarioJump(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateSlideDown(startFreq = 260.0, endFreq = 690.0, durationMs = 140, gain = 0.65))
+        if (vibrationEnabled) vibrate(12L)
+    }
+
+    fun playMarioCoin(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(987.77, 1318.51), noteMs = 68, gain = 0.72))
+        if (vibrationEnabled) vibrate(15L)
+    }
+
+    fun playMarioPowerUp(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(392.0, 523.25, 659.25, 783.99, 1046.5), noteMs = 58, gain = 0.78))
+        if (vibrationEnabled) vibrate(35L)
+    }
+
+    fun playMarioStomp(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateImpact(startFreq = 280.0, endFreq = 95.0, durationMs = 90, gain = 0.80))
+        if (vibrationEnabled) vibrate(22L)
+    }
+
+    fun playMarioBrickBreak(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateExplosion(durationMs = 120, gain = 0.72))
+        if (vibrationEnabled) vibrate(26L)
+    }
+
+    fun playMarioFireball(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateLaserCharge(startFreq = 620.0, endFreq = 1240.0, durationMs = 95, gain = 0.60))
+        if (vibrationEnabled) vibrate(14L)
+    }
+
+    fun playMarioHurt(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateSlideDown(startFreq = 480.0, endFreq = 110.0, durationMs = 340, gain = 0.85))
+        if (vibrationEnabled) vibrate(75L)
+    }
+
+    fun playMarioStageClear(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(523.25, 659.25, 783.99, 1046.5, 783.99, 1046.5), noteMs = 85, gain = 0.82))
+        if (vibrationEnabled) vibrate(90L)
+    }
+
+    fun playMario1Up(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(659.25, 783.99, 1318.51, 1046.5, 1174.66, 1567.98), noteMs = 70, gain = 0.80))
+        if (vibrationEnabled) vibrate(55L)
+    }
+
     private fun generateWoodClick(baseFreq: Double, durationMs: Int, gain: Double): ShortArray {
         val count = (sampleRate * durationMs) / 1000
         val out = ShortArray(count)

@@ -49,6 +49,7 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.SmartToy
+import androidx.compose.material.icons.filled.SportsEsports
 import androidx.compose.material.icons.filled.SportsMma
 import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material.icons.filled.Undo
@@ -105,6 +106,8 @@ import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
 import com.muzrc.caturmy.fighting.StickmanGameScreen
 import com.muzrc.caturmy.fighting.StickmanViewModel
+import com.muzrc.caturmy.mario.MarioGameScreen
+import com.muzrc.caturmy.mario.MarioViewModel
 import com.muzrc.caturmy.snakes.SnakesGameScreen
 import com.muzrc.caturmy.snakes.SnakesViewModel
 import com.muzrc.caturmy.ui.theme.BorderGray
@@ -126,7 +129,8 @@ private enum class ActiveGame {
     DAM,
     SNAKES,
     WORD_SEARCH,
-    STICKMAN
+    STICKMAN,
+    MARIO
 }
 
 @Composable
@@ -135,7 +139,8 @@ fun CaturMyApp(
     damViewModel: DamViewModel = viewModel(),
     snakesViewModel: SnakesViewModel = viewModel(),
     wordSearchViewModel: WordSearchViewModel = viewModel(),
-    stickmanViewModel: StickmanViewModel = viewModel()
+    stickmanViewModel: StickmanViewModel = viewModel(),
+    marioViewModel: MarioViewModel = viewModel()
 ) {
     val context = LocalContext.current
     val uiState by viewModel.uiState.collectAsState()
@@ -143,6 +148,7 @@ fun CaturMyApp(
     val snakesState by snakesViewModel.uiState.collectAsState()
     val wordState by wordSearchViewModel.uiState.collectAsState()
     val stickmanState by stickmanViewModel.uiState.collectAsState()
+    val marioState by marioViewModel.uiState.collectAsState()
 
     var selectedTab by remember { mutableIntStateOf(0) }
     var activeGame by remember { mutableStateOf(ActiveGame.CHESS) }
@@ -154,7 +160,9 @@ fun CaturMyApp(
         damState.snapshot.status,
         snakesState.winnerIndex,
         wordState.isCompleted,
-        stickmanState.isMatchOver
+        stickmanState.isMatchOver,
+        marioState.isGameOver,
+        marioState.isAllCleared
     ) {
         historyList = AppPreferences(context).loadHistory()
     }
@@ -238,6 +246,10 @@ fun CaturMyApp(
                     ActiveGame.STICKMAN -> StickmanGameScreen(
                         uiState = stickmanState,
                         viewModel = stickmanViewModel
+                    )
+                    ActiveGame.MARIO -> MarioGameScreen(
+                        uiState = marioState,
+                        viewModel = marioViewModel
                     )
                 }
                 2 -> HistoryScreen(
@@ -328,6 +340,16 @@ private fun GamesLobbyScreen(
             accentColor = Color(0xFF00E5FF),
             isActive = activeGame == ActiveGame.STICKMAN,
             onClick = { onSelectGame(ActiveGame.STICKMAN) }
+        )
+
+        GameLobbyCard(
+            title = "Super Mario HD",
+            subtitle = "Menu Utama, Select Level, Save Game • 3 World Berwarna & Kuasa Api",
+            badge = "1P HD",
+            icon = Icons.Default.SportsEsports,
+            accentColor = Color(0xFFE52521),
+            isActive = activeGame == ActiveGame.MARIO,
+            onClick = { onSelectGame(ActiveGame.MARIO) }
         )
     }
 }
@@ -1024,12 +1046,14 @@ private fun HistoryScreen(
     val snakesRecords = remember(records) { records.filter { it.gameType == GameTypes.SNAKES } }
     val wordRecords = remember(records) { records.filter { it.gameType == GameTypes.WORD_SEARCH } }
     val stickmanRecords = remember(records) { records.filter { it.gameType == GameTypes.STICKMAN } }
+    val marioRecords = remember(records) { records.filter { it.gameType == GameTypes.MARIO } }
 
     var expandChess by remember { mutableStateOf(false) }
     var expandDam by remember { mutableStateOf(false) }
     var expandSnakes by remember { mutableStateOf(false) }
     var expandWord by remember { mutableStateOf(false) }
     var expandStickman by remember { mutableStateOf(false) }
+    var expandMario by remember { mutableStateOf(false) }
 
     var confirmDeleteTarget by remember { mutableStateOf<Pair<String, String>?>(null) }
 
@@ -1106,6 +1130,18 @@ private fun HistoryScreen(
             unitLabel = "pukulan",
             onToggle = { expandStickman = !expandStickman },
             onRequestDelete = { confirmDeleteTarget = GameTypes.STICKMAN to "Laga Lidi" }
+        )
+
+        HistoryAccordionSection(
+            title = "Super Mario HD",
+            icon = Icons.Default.SportsEsports,
+            accentColor = Color(0xFFE52521),
+            records = marioRecords,
+            expanded = expandMario,
+            dateFormat = df,
+            unitLabel = "skor",
+            onToggle = { expandMario = !expandMario },
+            onRequestDelete = { confirmDeleteTarget = GameTypes.MARIO to "Super Mario" }
         )
     }
 

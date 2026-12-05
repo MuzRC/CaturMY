@@ -2,6 +2,8 @@ package com.muzrc.caturmy.data
 
 import android.content.Context
 import org.json.JSONArray
+import com.muzrc.caturmy.mario.MarioPower
+import com.muzrc.caturmy.mario.MarioSaveData
 import org.json.JSONObject
 
 object GameTypes {
@@ -10,6 +12,7 @@ object GameTypes {
     const val WORD_SEARCH = "WORD_SEARCH"
     const val DAM = "DAM"
     const val STICKMAN = "STICKMAN"
+    const val MARIO = "MARIO"
 }
 
 data class AppSettings(
@@ -44,6 +47,9 @@ data class AppSettings(
     val stickmanVsBot: Boolean = true,
     val stickmanBotLevel: String = "MEDIUM",
     val stickmanArena: String = "DOJO",
+    // Super Mario
+    val marioPlayerName: String = "Mario",
+    val marioControlScale: Int = 1,
     // Tetapan umum & Catur
     val timeControlMinutes: Int = 10,
     val tabletopMode: Boolean = true,
@@ -103,6 +109,8 @@ class AppPreferences(context: Context) {
             stickmanVsBot = prefs.getBoolean("sm_vs_bot", true),
             stickmanBotLevel = prefs.getString("sm_bot_level", "MEDIUM") ?: "MEDIUM",
             stickmanArena = prefs.getString("sm_arena", "DOJO") ?: "DOJO",
+            marioPlayerName = prefs.getString("mario_player_name", "Mario") ?: "Mario",
+            marioControlScale = prefs.getInt("mario_ctrl_scale", 1).coerceIn(0, 2),
             timeControlMinutes = prefs.getInt("time_minutes", 10),
             tabletopMode = prefs.getBoolean("tabletop_mode", true),
             soundEnabled = prefs.getBoolean("sound_enabled", true),
@@ -141,6 +149,8 @@ class AppPreferences(context: Context) {
             .putBoolean("sm_vs_bot", s.stickmanVsBot)
             .putString("sm_bot_level", s.stickmanBotLevel)
             .putString("sm_arena", s.stickmanArena)
+            .putString("mario_player_name", s.marioPlayerName.trim().ifEmpty { "Mario" })
+            .putInt("mario_ctrl_scale", s.marioControlScale.coerceIn(0, 2))
             .putInt("time_minutes", s.timeControlMinutes)
             .putBoolean("tabletop_mode", s.tabletopMode)
             .putBoolean("sound_enabled", s.soundEnabled)
@@ -241,6 +251,72 @@ class AppPreferences(context: Context) {
         )
     }
 
+
+    fun saveMarioOptions(playerName: String, controlScale: Int) {
+        val current = loadSettings()
+        saveSettings(
+            current.copy(
+                marioPlayerName = playerName.trim().ifEmpty { "Mario" },
+                marioControlScale = controlScale.coerceIn(0, 2)
+            )
+        )
+    }
+
+    fun loadMarioSave(): MarioSaveData {
+        val raw = prefs.getString("mario_save_json", null) ?: return MarioSaveData(exists = false)
+        return try {
+            val o = JSONObject(raw)
+            if (!o.optBoolean("exists", false)) return MarioSaveData(exists = false)
+            MarioSaveData(
+                exists = true,
+                levelIndex = o.optInt("levelIndex", 0).coerceIn(0, 2),
+                lives = o.optInt("lives", 3).coerceAtLeast(1),
+                coins = o.optInt("coins", 0).coerceAtLeast(0),
+                score = o.optInt("score", 0).coerceAtLeast(0),
+                power = MarioPower.fromCode(o.optString("power", "SMALL")),
+                playerX = o.optDouble("playerX", 2.5).toFloat(),
+                playerY = o.optDouble("playerY", 9.0).toFloat(),
+                timestamp = o.optLong("timestamp", 0L)
+            )
+        } catch (_: Exception) {
+            MarioSaveData(exists = false)
+        }
+    }
+
+    fun saveMarioSave(data: MarioSaveData) {
+        val o = JSONObject()
+        o.put("exists", data.exists)
+        o.put("levelIndex", data.levelIndex)
+        o.put("lives", data.lives)
+        o.put("coins", data.coins)
+        o.put("score", data.score)
+        o.put("power", data.power.code)
+        o.put("playerX", data.playerX.toDouble())
+        o.put("playerY", data.playerY.toDouble())
+        o.put("timestamp", data.timestamp)
+        prefs.edit().putString("mario_save_json", o.toString()).apply()
+    }
+
+    fun clearMarioSave() {
+        prefs.edit().remove("mario_save_json").apply()
+    }
+
+    fun loadMarioBestScores(): List<Int> {
+        return listOf(
+            prefs.getInt("mario_best_0", 0),
+            prefs.getInt("mario_best_1", 0),
+            prefs.getInt("mario_best_2", 0)
+        )
+    }
+
+    fun updateMarioBestScore(levelIndex: Int, score: Int) {
+        val key = "mario_best_${levelIndex.coerceIn(0, 2)}"
+        val prev = prefs.getInt(key, 0)
+        if (score > prev) {
+            prefs.edit().putInt(key, score).apply()
+        }
+    }
+
     fun loadHistory(): List<MatchRecord> {
         val raw = prefs.getString("match_history_json", "[]") ?: "[]"
         return try {
@@ -306,6 +382,7 @@ class AppPreferences(context: Context) {
             whiteName.startsWith("[Cari Kata]") || whiteName.startsWith("[Word Search]") -> GameTypes.WORD_SEARCH
             whiteName.startsWith("[Dam]") -> GameTypes.DAM
             whiteName.startsWith("[Laga Lidi]") -> GameTypes.STICKMAN
+            whiteName.startsWith("[Super Mario]") -> GameTypes.MARIO
             else -> GameTypes.CHESS
         }
     }

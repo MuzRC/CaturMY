@@ -1,0 +1,190 @@
+package com.muzrc.caturmy.mario
+
+enum class MarioScreenMode {
+    MENU,
+    SELECT_LEVEL,
+    SAVE_GAME,
+    SETTINGS,
+    PLAYING
+}
+
+enum class MarioPower(val code: String, val label: String) {
+    SMALL("SMALL", "Mario Kecil"),
+    SUPER("SUPER", "Super Mario"),
+    FIRE("FIRE", "Fire Mario");
+
+    companion object {
+        fun fromCode(code: String?): MarioPower = entries.firstOrNull { it.code == code } ?: SMALL
+    }
+}
+
+enum class MarioLevelTheme {
+    OVERWORLD,
+    UNDERGROUND,
+    LAVA_CASTLE
+}
+
+enum class TileType {
+    EMPTY,
+    GROUND,
+    BRICK,
+    QUESTION_COIN,
+    QUESTION_POWER,
+    USED_BLOCK,
+    HARD_BLOCK,
+    PIPE_TL,
+    PIPE_TR,
+    PIPE_BL,
+    PIPE_BR
+}
+
+data class MarioLevelDef(
+    val index: Int, // 0 = 1-1, 1 = 1-2, 2 = 1-3
+    val code: String,
+    val title: String,
+    val subtitle: String,
+    val theme: MarioLevelTheme,
+    val widthCols: Int,
+    val heightRows: Int,
+    val flagCol: Int,
+    val tiles: List<List<TileType>>,
+    val initialCoins: List<Pair<Int, Int>>,
+    val initialEnemies: List<Triple<Int, Int, EnemyKind>>
+)
+
+enum class EnemyKind {
+    GOOMBA,
+    KOOPA
+}
+
+enum class EnemyState {
+    WALKING,
+    SQUASHED,
+    SHELL_IDLE,
+    SHELL_SLIDING
+}
+
+data class MarioEnemy(
+    val id: Long,
+    val kind: EnemyKind,
+    val x: Float, // dalam unit tile
+    val y: Float, // dalam unit tile (0 = atas skrin)
+    val vx: Float,
+    val vy: Float = 0f,
+    val state: EnemyState = EnemyState.WALKING,
+    val stateTimer: Float = 0f,
+    val animPhase: Float = 0f,
+    val alive: Boolean = true
+)
+
+enum class ItemKind {
+    MUSHROOM,
+    FIRE_FLOWER
+}
+
+data class MarioItem(
+    val id: Long,
+    val kind: ItemKind,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float = 0f,
+    val emergeProgress: Float = 0f, // 0..1 keluar dari kotak ?
+    val collected: Boolean = false
+)
+
+data class MarioFireball(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val life: Float = 2.6f
+)
+
+data class MarioCoin(
+    val col: Int,
+    val row: Int,
+    val collected: Boolean = false
+)
+
+data class MarioParticle(
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val colorArgb: Long,
+    val size: Float,
+    val life: Float,
+    val maxLife: Float,
+    val isCoinPop: Boolean = false,
+    val textPopup: String? = null
+)
+
+data class MarioInput(
+    val left: Boolean = false,
+    val right: Boolean = false,
+    val jumpHeld: Boolean = false,
+    val runHeld: Boolean = false
+)
+
+data class MarioSaveData(
+    val exists: Boolean = false,
+    val levelIndex: Int = 0,
+    val lives: Int = 3,
+    val coins: Int = 0,
+    val score: Int = 0,
+    val power: MarioPower = MarioPower.SMALL,
+    val playerX: Float = 2.5f,
+    val playerY: Float = 9.0f,
+    val timestamp: Long = 0L
+)
+
+data class MarioPlayerState(
+    val x: Float = 2.5f,
+    val y: Float = 10.0f,
+    val vx: Float = 0f,
+    val vy: Float = 0f,
+    val facingRight: Boolean = true,
+    val onGround: Boolean = false,
+    val power: MarioPower = MarioPower.SMALL,
+    val invulnTimer: Float = 0f,
+    val walkPhase: Float = 0f,
+    val isSkidding: Boolean = false,
+    val isDead: Boolean = false,
+    val deadTimer: Float = 0f,
+    val reachedFlag: Boolean = false,
+    val flagSlideTimer: Float = 0f
+) {
+    val width: Float get() = 0.74f
+    val height: Float get() = if (power == MarioPower.SMALL) 0.92f else 1.62f
+}
+
+data class MarioUiState(
+    val screenMode: MarioScreenMode = MarioScreenMode.MENU,
+    val playerName: String = "Mario",
+    val controlScale: Int = 1, // 0 = Kecil, 1 = Sederhana, 2 = Besar
+    val currentLevelIndex: Int = 0,
+    val levelDef: MarioLevelDef = MarioLevels.getLevel(0),
+    val tiles: List<List<TileType>> = MarioLevels.getLevel(0).tiles,
+    val player: MarioPlayerState = MarioPlayerState(),
+    val enemies: List<MarioEnemy> = emptyList(),
+    val items: List<MarioItem> = emptyList(),
+    val fireballs: List<MarioFireball> = emptyList(),
+    val coins: List<MarioCoin> = emptyList(),
+    val particles: List<MarioParticle> = emptyList(),
+    val cameraX: Float = 0f,
+    val score: Int = 0,
+    val coinCount: Int = 0,
+    val lives: Int = 3,
+    val timeLeft: Float = 300f,
+    val animTime: Float = 0f,
+    val isPaused: Boolean = false,
+    val isGameOver: Boolean = false,
+    val isAllCleared: Boolean = false,
+    val statusBanner: String? = null,
+    val bannerTimer: Float = 0f,
+    val saveNotice: String? = null,
+    val savedGame: MarioSaveData = MarioSaveData(),
+    val bestScores: List<Int> = listOf(0, 0, 0)
+)

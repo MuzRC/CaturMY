@@ -1,0 +1,1033 @@
+package com.muzrc.caturmy.mario
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import com.muzrc.caturmy.audio.ChessSoundEngine
+import com.muzrc.caturmy.data.AppPreferences
+import com.muzrc.caturmy.data.GameTypes
+import com.muzrc.caturmy.data.MatchRecord
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.random.Random
+
+class MarioViewModel(application: Application) : AndroidViewModel(application) {
+
+    companion object {
+        // Fizik klasik NES Super Mario (dalam unit tile/saat)
+        private const val GRAVITY = 38.0f
+        private const val GRAVITY_HOLD_JUMP = 20.5f // Tahan butang A = lompatan lebih tinggi!
+        private const val JUMP_VELOCITY = -13.6f
+        private const val WALK_MAX_SPEED = 6.2f
+        private const val RUN_MAX_SPEED = 9.4f
+        private const val ACCEL_GROUND = 26.0f
+        private const val ACCEL_AIR = 17.5f
+        private const val FRICTION_GROUND = 22.0f
+        private const val SKID_DECEL = 42.0f
+        private const val MAX_FALL_SPEED = 17.5f
+        private const val ENEMY_WALK_SPEED = 2.2f
+        private const val SHELL_SLIDE_SPEED = 11.2f
+        private const val FIREBALL_SPEED = 13.0f
+    }
+
+    private val prefs = AppPreferences(application)
+    private val soundEngine = ChessSoundEngine(application)
+
+    private var input = MarioInput()
+    private var prevJumpHeld = false
+    private var prevRunHeld = false
+    private var fireballCooldown = 0f
+    private var nextEntityId = 1L
+    private var historySavedForRun = false
+
+    private val _uiState = MutableStateFlow(MarioUiState())
+    val uiState: StateFlow<MarioUiState> = _uiState.asStateFlow()
+
+    init {
+        reloadFromPrefs()
+    }
+
+    private fun reloadFromPrefs() {
+        val s = prefs.loadSettings()
+        val save = prefs.loadMarioSave()
+        val bests = prefs.loadMarioBestScores()
+        _uiState.update {
+            it.copy(
+                playerName = s.marioPlayerName,
+                controlScale = s.marioControlScale,
+                savedGame = save,
+                bestScores = bests
+            )
+        }
+    }
+
+    // =========================================================================
+    // NAVIGASI MENU DEPAN, SAVE GAME & TETAPAN
+    // =========================================================================
+    fun openMenu() {
+        clearInput()
+        reloadFromPrefs()
+        _uiState.update { it.copy(screenMode = MarioScreenMode.MENU, isPaused = false, saveNotice = null) }
+    }
+
+    fun openSelectLevel() {
+        reloadFromPrefs()
+        _uiState.update { it.copy(screenMode = MarioScreenMode.SELECT_LEVEL, saveNotice = null) }
+    }
+
+    fun openSaveGameScreen() {
+        reloadFromPrefs()
+        _uiState.update { it.copy(screenMode = MarioScreenMode.SAVE_GAME, saveNotice = null) }
+    }
+
+    fun openSettingsScreen() {
+        reloadFromPrefs()
+        _uiState.update { it.copy(screenMode = MarioScreenMode.SETTINGS, saveNotice = null) }
+    }
+
+    fun startOrContinueFromMenu() {
+        val save = prefs.loadMarioSave()
+        if (save.exists) {
+            loadSavedGame()
+        } else {
+            startFreshGame(levelIndex = 0)
+        }
+    }
+
+    fun startFreshGame(levelIndex: Int) {
+        clearInput()
+        historySavedForRun = false
+        loadLevelInternal(
+            levelIndex = levelIndex,
+            lives = 3,
+            coins = 0,
+            score = 0,
+            power = MarioPower.SMALL,
+            spawnX = 2.5f,
+            spawnY = 10.0f
+        )
+        _uiState.update { it.copy(screenMode = MarioScreenMode.PLAYING, isPaused = false, isGameOver = false, isAllCleared = false) }
+    }
+
+    fun loadSavedGame() {
+        val save = prefs.loadMarioSave()
+        if (!save.exists) {
+            startFreshGame(0)
+            return
+        }
+        clearInput()
+        historySavedForRun = false
+        loadLevelInternal(
+            levelIndex = save.levelIndex,
+            lives = save.lives.coerceAtLeast(1),
+            coins = save.coins.coerceAtLeast(0),
+            score = save.score.coerceAtLeast(0),
+            power = save.power,
+            spawnX = save.playerX.coerceAtLeast(2.0f),
+            spawnY = save.playerY.coerceIn(1.0f, 10.2f)
+        )
+        _uiState.update {
+            it.copy(
+                screenMode = MarioScreenMode.PLAYING,
+                isPaused = false,
+                isGameOver = false,
+                isAllCleared = false,
+                statusBanner = "SIMPANAN DIMUAT • WORLD ${MarioLevels.getLevel(save.levelIndex).code}",
+                bannerTimer = 1.6f
+            )
+        }
+    }
+
+    fun saveCurrentProgress() {
+        val cur = _uiState.value
+        if (cur.isGameOver) return
+        val data = MarioSaveData(
+            exists = true,
+            levelIndex = cur.currentLevelIndex,
+            lives = cur.lives.coerceAtLeast(1),
+            coins = cur.coinCount,
+            score = cur.score,
+            power = cur.player.power,
+            playerX = cur.player.x.coerceIn(2.0f, (cur.levelDef.flagCol - 3).toFloat()),
+            playerY = cur.player.y.coerceIn(1.0f, 10.0f),
+            timestamp = System.currentTimeMillis()
+        )
+        prefs.saveMarioSave(data)
+        prefs.updateMarioBestScore(cur.currentLevelIndex, cur.score)
+        _uiState.update {
+            it.copy(
+                savedGame = data,
+                bestScores = prefs.loadMarioBestScores(),
+                saveNotice = "Permainan berjaya disimpan! (World ${cur.levelDef.code} • Skor ${cur.score})"
+            )
+        }
+    }
+
+    fun resetSavedGame() {
+        prefs.clearMarioSave()
+        _uiState.update {
+            it.copy(
+                savedGame = MarioSaveData(exists = false),
+                saveNotice = "Simpanan telah dipadam."
+            )
+        }
+    }
+
+    fun saveMarioSettings(playerName: String, controlScale: Int) {
+        prefs.saveMarioOptions(playerName, controlScale)
+        val s = prefs.loadSettings()
+        _uiState.update {
+            it.copy(
+                playerName = s.marioPlayerName,
+                controlScale = s.marioControlScale
+            )
+        }
+    }
+
+    fun togglePause() {
+        val cur = _uiState.value
+        if (cur.screenMode != MarioScreenMode.PLAYING || cur.isGameOver || cur.isAllCleared) return
+        if (!cur.isPaused) clearInput()
+        _uiState.update { it.copy(isPaused = !it.isPaused, saveNotice = null) }
+    }
+
+    fun setInput(update: (MarioInput) -> MarioInput) {
+        input = update(input)
+    }
+
+    fun clearInput() {
+        input = MarioInput()
+        prevJumpHeld = false
+        prevRunHeld = false
+    }
+
+    private fun loadLevelInternal(
+        levelIndex: Int,
+        lives: Int,
+        coins: Int,
+        score: Int,
+        power: MarioPower,
+        spawnX: Float,
+        spawnY: Float
+    ) {
+        val def = MarioLevels.getLevel(levelIndex)
+        val enemies = def.initialEnemies.map { (c, r, kind) ->
+            MarioEnemy(
+                id = nextEntityId++,
+                kind = kind,
+                x = c.toFloat(),
+                y = r.toFloat(),
+                vx = -ENEMY_WALK_SPEED
+            )
+        }
+        val coinList = def.initialCoins.map { (c, r) -> MarioCoin(c, r, false) }
+        val playerH = if (power == MarioPower.SMALL) 0.92f else 1.62f
+        val safeY = minOf(spawnY, (MarioLevels.ROWS - 2).toFloat() - playerH)
+
+        _uiState.update { state ->
+            state.copy(
+                currentLevelIndex = def.index,
+                levelDef = def,
+                tiles = def.tiles.map { it.toList() },
+                player = MarioPlayerState(
+                    x = spawnX,
+                    y = safeY,
+                    power = power,
+                    onGround = false
+                ),
+                enemies = enemies,
+                items = emptyList(),
+                fireballs = emptyList(),
+                coins = coinList,
+                particles = emptyList(),
+                cameraX = (spawnX - 4f).coerceAtLeast(0f),
+                score = score,
+                coinCount = coins,
+                lives = lives,
+                timeLeft = 300f,
+                statusBanner = "WORLD ${def.code} • ${def.title.uppercase()}",
+                bannerTimer = 1.8f,
+                saveNotice = null
+            )
+        }
+    }
+
+    // =========================================================================
+    // GELUNG SIMULASI 60FPS
+    // =========================================================================
+    fun stepFrame(dtRaw: Float) {
+        val cur = _uiState.value
+        if (cur.screenMode != MarioScreenMode.PLAYING || cur.isPaused || cur.isGameOver || cur.isAllCleared) {
+            return
+        }
+
+        val dt = dtRaw.coerceIn(0.001f, 0.036f)
+        val settings = prefs.loadSettings()
+        val sfx = settings.soundEnabled
+        val vib = settings.vibrationEnabled
+
+        val nextAnimTime = cur.animTime + dt
+        val nextBannerTimer = (cur.bannerTimer - dt).coerceAtLeast(0f)
+        val nextBanner = if (nextBannerTimer <= 0f) null else cur.statusBanner
+        fireballCooldown = (fireballCooldown - dt).coerceAtLeast(0f)
+
+        val mutableTiles = cur.tiles.map { it.toMutableList() }.toMutableList()
+        val newParticles = updateParticles(cur.particles, dt).toMutableList()
+        var score = cur.score
+        var coinCount = cur.coinCount
+        var lives = cur.lives
+        var p = cur.player
+
+        fun addCoins(n: Int) {
+            coinCount += n
+            if (coinCount >= 100) {
+                coinCount -= 100
+                lives += 1
+                soundEngine.playMario1Up(sfx, vib)
+                newParticles.add(
+                    MarioParticle(
+                        x = p.x + 0.3f,
+                        y = p.y - 0.5f,
+                        vx = 0f,
+                        vy = -2.0f,
+                        colorArgb = 0xFF69F0AE,
+                        size = 0.25f,
+                        life = 1.1f,
+                        maxLife = 1.1f,
+                        textPopup = "1-UP!"
+                    )
+                )
+            }
+        }
+
+        // 1. Jika Mario sedang animasi mati
+        if (p.isDead) {
+            val nextDeadTimer = p.deadTimer + dt
+            val ny = p.y + p.vy * dt
+            val nvy = p.vy + GRAVITY * dt
+            p = p.copy(y = ny, vy = nvy, deadTimer = nextDeadTimer)
+
+            if (nextDeadTimer >= 1.55f) {
+                if (lives > 1) {
+                    loadLevelInternal(
+                        levelIndex = cur.currentLevelIndex,
+                        lives = lives - 1,
+                        coins = coinCount,
+                        score = score,
+                        power = MarioPower.SMALL,
+                        spawnX = 2.5f,
+                        spawnY = 10.0f
+                    )
+                } else {
+                    prefs.updateMarioBestScore(cur.currentLevelIndex, score)
+                    saveRunToHistory(cur.playerName, score, cur.levelDef.code, clearedAll = false)
+                    _uiState.update {
+                        it.copy(
+                            lives = 0,
+                            isGameOver = true,
+                            bestScores = prefs.loadMarioBestScores(),
+                            statusBanner = "GAME OVER • SKOR $score",
+                            bannerTimer = 5f
+                        )
+                    }
+                }
+                return
+            }
+
+            _uiState.update {
+                it.copy(
+                    player = p,
+                    particles = newParticles,
+                    animTime = nextAnimTime
+                )
+            }
+            return
+        }
+
+        // 2. Jika Mario sudah capai Tiang Bendera (gelongsor turun & menang tahap!)
+        if (p.reachedFlag) {
+            val slideTimer = p.flagSlideTimer + dt
+            val floorY = (MarioLevels.ROWS - 2).toFloat() - p.height
+            val nextY = (p.y + 5.8f * dt).coerceAtMost(floorY)
+            val nextX = if (nextY >= floorY) (p.x + 3.4f * dt).coerceAtMost(cur.levelDef.flagCol + 4.5f) else p.x
+            p = p.copy(
+                x = nextX,
+                y = nextY,
+                walkPhase = p.walkPhase + dt * 11f,
+                flagSlideTimer = slideTimer
+            )
+
+            if (slideTimer >= 2.2f) {
+                prefs.updateMarioBestScore(cur.currentLevelIndex, score)
+                val nextLevel = cur.currentLevelIndex + 1
+                if (nextLevel < MarioLevels.allLevels.size) {
+                    // Auto-save kemajuan tahap baharu
+                    val autoSave = MarioSaveData(
+                        exists = true,
+                        levelIndex = nextLevel,
+                        lives = lives,
+                        coins = coinCount,
+                        score = score,
+                        power = p.power,
+                        playerX = 2.5f,
+                        playerY = 10.0f,
+                        timestamp = System.currentTimeMillis()
+                    )
+                    prefs.saveMarioSave(autoSave)
+                    loadLevelInternal(
+                        levelIndex = nextLevel,
+                        lives = lives,
+                        coins = coinCount,
+                        score = score,
+                        power = p.power,
+                        spawnX = 2.5f,
+                        spawnY = 10.0f
+                    )
+                    _uiState.update { it.copy(savedGame = autoSave, bestScores = prefs.loadMarioBestScores()) }
+                } else {
+                    // Semua 3 World Tamat!
+                    saveRunToHistory(cur.playerName, score, "1-3 (TAMAT)", clearedAll = true)
+                    _uiState.update {
+                        it.copy(
+                            score = score,
+                            isAllCleared = true,
+                            bestScores = prefs.loadMarioBestScores(),
+                            statusBanner = "TAHNIAH! SEMUA TAHAP TAMAT!",
+                            bannerTimer = 6f
+                        )
+                    }
+                }
+                return
+            }
+
+            _uiState.update {
+                it.copy(
+                    player = p,
+                    particles = newParticles,
+                    animTime = nextAnimTime,
+                    statusBanner = nextBanner,
+                    bannerTimer = nextBannerTimer
+                )
+            }
+            return
+        }
+
+        // 3. Pemasa Tahap
+        val nextTimeLeft = (cur.timeLeft - dt).coerceAtLeast(0f)
+        if (nextTimeLeft <= 0f) {
+            soundEngine.playMarioHurt(sfx, vib)
+            _uiState.update {
+                it.copy(
+                    timeLeft = 0f,
+                    player = p.copy(isDead = true, vy = -11.5f, deadTimer = 0f),
+                    statusBanner = "MASA TAMAT!",
+                    bannerTimer = 1.5f
+                )
+            }
+            return
+        }
+
+        // 4. Kawalan & Fizik Klasik Mario
+        val justPressedJump = input.jumpHeld && !prevJumpHeld
+        val justPressedRun = input.runHeld && !prevRunHeld
+        prevJumpHeld = input.jumpHeld
+        prevRunHeld = input.runHeld
+
+        var vx = p.vx
+        var vy = p.vy
+        var facingRight = p.facingRight
+        var isSkidding = false
+        val maxSpeed = if (input.runHeld) RUN_MAX_SPEED else WALK_MAX_SPEED
+        val moveDir = (if (input.right) 1f else 0f) - (if (input.left) 1f else 0f)
+
+        if (moveDir != 0f) {
+            val reversing = (moveDir > 0f && vx < -1.2f) || (moveDir < 0f && vx > 1.2f)
+            if (reversing && p.onGround) {
+                isSkidding = true
+                vx += moveDir * SKID_DECEL * dt
+                if (Random.nextFloat() < 0.4f) {
+                    newParticles.add(
+                        MarioParticle(
+                            x = p.x + p.width / 2f,
+                            y = p.y + p.height - 0.08f,
+                            vx = -moveDir * 1.4f,
+                            vy = -1.2f,
+                            colorArgb = 0xFFE0E0E0,
+                            size = 0.14f,
+                            life = 0.25f,
+                            maxLife = 0.25f
+                        )
+                    )
+                }
+            } else {
+                val acc = if (p.onGround) ACCEL_GROUND else ACCEL_AIR
+                vx += moveDir * acc * dt
+            }
+            vx = vx.coerceIn(-maxSpeed, maxSpeed)
+            facingRight = moveDir > 0f
+        } else {
+            val dec = if (p.onGround) FRICTION_GROUND else 6.0f
+            if (abs(vx) <= dec * dt) vx = 0f else vx -= (if (vx > 0f) 1f else -1f) * dec * dt
+        }
+
+        // Lompat (tahan A untuk lompatan lebih tinggi!)
+        if (justPressedJump && p.onGround) {
+            vy = JUMP_VELOCITY - (abs(vx) * 0.14f)
+            soundEngine.playMarioJump(sfx, vib)
+        }
+
+        // Tembak Bebola Api bila Fire Mario tekan B
+        val fireballs = cur.fireballs.toMutableList()
+        if (justPressedRun && p.power == MarioPower.FIRE && fireballCooldown <= 0f && fireballs.size < 2) {
+            fireballCooldown = 0.28f
+            val dir = if (facingRight) 1f else -1f
+            fireballs.add(
+                MarioFireball(
+                    id = nextEntityId++,
+                    x = p.x + (if (facingRight) p.width + 0.1f else -0.25f),
+                    y = p.y + p.height * 0.45f,
+                    vx = dir * FIREBALL_SPEED,
+                    vy = 2.5f
+                )
+            )
+            soundEngine.playMarioFireball(sfx, vib)
+        }
+
+        val activeGravity = if (vy < 0f && input.jumpHeld) GRAVITY_HOLD_JUMP else GRAVITY
+        vy = (vy + activeGravity * dt).coerceAtMost(MAX_FALL_SPEED)
+
+        // Gerak & perlanggaran paksi X
+        var nx = (p.x + vx * dt).coerceAtLeast(0.2f)
+        if (vx > 0f) {
+            val rightCol = floor(nx + p.width).toInt()
+            val topRow = floor(p.y + 0.08f).toInt()
+            val botRow = floor(p.y + p.height - 0.08f).toInt()
+            if (anySolidInCol(mutableTiles, rightCol, topRow, botRow)) {
+                nx = rightCol.toFloat() - p.width - 0.002f
+                vx = 0f
+            }
+        } else if (vx < 0f) {
+            val leftCol = floor(nx).toInt()
+            val topRow = floor(p.y + 0.08f).toInt()
+            val botRow = floor(p.y + p.height - 0.08f).toInt()
+            if (anySolidInCol(mutableTiles, leftCol, topRow, botRow)) {
+                nx = (leftCol + 1).toFloat() + 0.002f
+                vx = 0f
+            }
+        }
+
+        // Gerak & perlanggaran paksi Y + tanduk blok dari bawah
+        var ny = p.y + vy * dt
+        var onGround = false
+        val newItems = cur.items.toMutableList()
+
+        if (vy > 0f) {
+            val botRow = floor(ny + p.height).toInt()
+            val leftCol = floor(nx + 0.08f).toInt()
+            val rightCol = floor(nx + p.width - 0.08f).toInt()
+            if (anySolidInRow(mutableTiles, botRow, leftCol, rightCol)) {
+                ny = botRow.toFloat() - p.height - 0.002f
+                vy = 0f
+                onGround = true
+            }
+        } else if (vy < 0f) {
+            val topRow = floor(ny).toInt()
+            val leftCol = floor(nx + 0.12f).toInt()
+            val rightCol = floor(nx + p.width - 0.12f).toInt()
+            if (anySolidInRow(mutableTiles, topRow, leftCol, rightCol)) {
+                val hitCol = floor(nx + p.width / 2f).toInt().coerceIn(leftCol, rightCol)
+                val targetCol = if (isSolidTile(mutableTiles, topRow, hitCol)) hitCol else {
+                    if (isSolidTile(mutableTiles, topRow, leftCol)) leftCol else rightCol
+                }
+                val hitTile = getTile(mutableTiles, topRow, targetCol)
+                ny = (topRow + 1).toFloat() + 0.004f
+                vy = 1.2f
+
+                when (hitTile) {
+                    TileType.QUESTION_COIN -> {
+                        mutableTiles[topRow][targetCol] = TileType.USED_BLOCK
+                        score += 200
+                        addCoins(1)
+                        soundEngine.playMarioCoin(sfx, vib)
+                        newParticles.add(
+                            MarioParticle(
+                                x = targetCol + 0.5f,
+                                y = topRow - 0.2f,
+                                vx = 0f,
+                                vy = -8.5f,
+                                colorArgb = 0xFFFFD54F,
+                                size = 0.34f,
+                                life = 0.45f,
+                                maxLife = 0.45f,
+                                isCoinPop = true
+                            )
+                        )
+                    }
+                    TileType.QUESTION_POWER -> {
+                        mutableTiles[topRow][targetCol] = TileType.USED_BLOCK
+                        val spawnKind = if (p.power == MarioPower.SMALL) ItemKind.MUSHROOM else ItemKind.FIRE_FLOWER
+                        newItems.add(
+                            MarioItem(
+                                id = nextEntityId++,
+                                kind = spawnKind,
+                                x = targetCol + 0.1f,
+                                y = (topRow - 1).toFloat(),
+                                vx = if (spawnKind == ItemKind.MUSHROOM) 2.7f else 0f,
+                                emergeProgress = 0f
+                            )
+                        )
+                        soundEngine.playMarioPowerUp(sfx, vib)
+                    }
+                    TileType.BRICK -> {
+                        if (p.power != MarioPower.SMALL) {
+                            mutableTiles[topRow][targetCol] = TileType.EMPTY
+                            score += 50
+                            soundEngine.playMarioBrickBreak(sfx, vib)
+                            spawnBrickShards(targetCol + 0.5f, topRow + 0.5f, cur.levelDef.theme, newParticles)
+                        } else {
+                            soundEngine.playMove(sfx, vib)
+                        }
+                    }
+                    else -> Unit
+                }
+            }
+        }
+
+        // Jatuh ke dalam jurang / lava -> mati
+        if (ny > MarioLevels.ROWS + 0.6f) {
+            soundEngine.playMarioHurt(sfx, vib)
+            _uiState.update {
+                it.copy(
+                    player = p.copy(x = nx, y = MarioLevels.ROWS.toFloat(), isDead = true, vy = -12.5f, deadTimer = 0f),
+                    particles = newParticles,
+                    animTime = nextAnimTime
+                )
+            }
+            return
+        }
+
+        val nextWalkPhase = if (onGround && abs(vx) > 0.3f) p.walkPhase + dt * (abs(vx) * 2.1f) else p.walkPhase
+        p = p.copy(
+            x = nx,
+            y = ny,
+            vx = vx,
+            vy = vy,
+            facingRight = facingRight,
+            onGround = onGround,
+            invulnTimer = (p.invulnTimer - dt).coerceAtLeast(0f),
+            walkPhase = nextWalkPhase,
+            isSkidding = isSkidding
+        )
+
+        // 5. Kutip Syiling Terapung
+        val updatedCoins = cur.coins.map { coin ->
+            if (!coin.collected &&
+                p.x + p.width > coin.col + 0.18f && p.x < coin.col + 0.82f &&
+                p.y + p.height > coin.row + 0.18f && p.y < coin.row + 0.82f
+            ) {
+                score += 100
+                addCoins(1)
+                soundEngine.playMarioCoin(sfx, vib)
+                newParticles.add(
+                    MarioParticle(
+                        x = coin.col + 0.5f,
+                        y = coin.row + 0.3f,
+                        vx = 0f,
+                        vy = -2.4f,
+                        colorArgb = 0xFFFFE082,
+                        size = 0.20f,
+                        life = 0.40f,
+                        maxLife = 0.40f,
+                        textPopup = "+100"
+                    )
+                )
+                coin.copy(collected = true)
+            } else {
+                coin
+            }
+        }
+
+        // 6. Kemas kini Kuasa (Cendawan & Bunga Api)
+        val survivingItems = mutableListOf<MarioItem>()
+        for (item in newItems) {
+            if (item.collected) continue
+            var itm = item
+            if (itm.emergeProgress < 1f) {
+                itm = itm.copy(emergeProgress = (itm.emergeProgress + dt * 2.6f).coerceAtMost(1f))
+            } else if (itm.kind == ItemKind.MUSHROOM) {
+                var ivx = itm.vx
+                var ivy = (itm.vy + GRAVITY * dt).coerceAtMost(MAX_FALL_SPEED)
+                var ix = itm.x + ivx * dt
+                val checkCol = if (ivx > 0f) floor(ix + 0.8f).toInt() else floor(ix).toInt()
+                if (isSolidTile(mutableTiles, floor(itm.y + 0.5f).toInt(), checkCol)) {
+                    ivx = -ivx
+                    ix = itm.x
+                }
+                var iy = itm.y + ivy * dt
+                val floorRow = floor(iy + 0.85f).toInt()
+                if (ivy > 0f && anySolidInRow(mutableTiles, floorRow, floor(ix + 0.1f).toInt(), floor(ix + 0.72f).toInt())) {
+                    iy = floorRow.toFloat() - 0.85f
+                    ivy = 0f
+                }
+                if (iy > MarioLevels.ROWS + 1f) continue
+                itm = itm.copy(x = ix, y = iy, vx = ivx, vy = ivy)
+            }
+
+            // Sentuh Mario -> dapat kuasa!
+            val touchesPlayer = p.x + p.width > itm.x && p.x < itm.x + 0.82f &&
+                p.y + p.height > itm.y && p.y < itm.y + 0.85f
+            if (touchesPlayer && itm.emergeProgress >= 0.55f) {
+                score += 1000
+                soundEngine.playMarioPowerUp(sfx, vib)
+                val oldH = p.height
+                val nextPower = when (itm.kind) {
+                    ItemKind.MUSHROOM -> if (p.power == MarioPower.SMALL) MarioPower.SUPER else p.power
+                    ItemKind.FIRE_FLOWER -> MarioPower.FIRE
+                }
+                val newH = if (nextPower == MarioPower.SMALL) 0.92f else 1.62f
+                p = p.copy(power = nextPower, y = p.y - (newH - oldH))
+                newParticles.add(
+                    MarioParticle(
+                        x = p.x + 0.4f,
+                        y = p.y - 0.3f,
+                        vx = 0f,
+                        vy = -2.2f,
+                        colorArgb = 0xFFFFD54F,
+                        size = 0.25f,
+                        life = 0.9f,
+                        maxLife = 0.9f,
+                        textPopup = if (nextPower == MarioPower.FIRE) "FIRE MARIO!" else "SUPER!"
+                    )
+                )
+            } else {
+                survivingItems.add(itm)
+            }
+        }
+
+        // 7. Kemas kini Bebola Api Mario
+        val survivingFireballs = mutableListOf<MarioFireball>()
+        val enemies = cur.enemies.toMutableList()
+        for (fb in fireballs) {
+            val nLife = fb.life - dt
+            if (nLife <= 0f) continue
+            val nvy = (fb.vy + GRAVITY * 0.75f * dt).coerceAtMost(13f)
+            val fx = fb.x + fb.vx * dt
+            var fy = fb.y + nvy * dt
+            var fvy = nvy
+
+            // Langgar dinding -> letup halus
+            val wallCol = floor(fx + 0.22f).toInt()
+            if (isSolidTile(mutableTiles, floor(fy + 0.2f).toInt(), wallCol)) {
+                spawnFireSpark(fx, fy, newParticles)
+                continue
+            }
+            // Melantun atas lantai
+            val floorRow = floor(fy + 0.42f).toInt()
+            if (fvy > 0f && isSolidTile(mutableTiles, floorRow, floor(fx + 0.2f).toInt())) {
+                fy = floorRow.toFloat() - 0.44f
+                fvy = -8.2f
+            }
+            if (fy > MarioLevels.ROWS + 1f) continue
+
+            // Langgar musuh -> musuh kalah!
+            var hitEnemy = false
+            for (i in enemies.indices) {
+                val e = enemies[i]
+                if (!e.alive || e.state == EnemyState.SQUASHED) continue
+                if (fx + 0.4f > e.x && fx < e.x + 0.85f && fy + 0.4f > e.y && fy < e.y + 0.95f) {
+                    enemies[i] = e.copy(alive = false)
+                    score += 200
+                    soundEngine.playMarioStomp(sfx, vib)
+                    spawnFireSpark(e.x + 0.4f, e.y + 0.4f, newParticles)
+                    newParticles.add(
+                        MarioParticle(e.x + 0.4f, e.y, 0f, -2.5f, 0xFFFFAB40, 0.22f, 0.55f, 0.55f, textPopup = "+200")
+                    )
+                    hitEnemy = true
+                    break
+                }
+            }
+            if (!hitEnemy) {
+                survivingFireballs.add(fb.copy(x = fx, y = fy, vy = fvy, life = nLife))
+            }
+        }
+
+        // 8. Kemas kini Musuh (Goomba & Koopa Troopa) + interaksi dengan Mario
+        val activeCamLeft = cur.cameraX - 4f
+        val activeCamRight = cur.cameraX + 24f
+
+        for (i in enemies.indices) {
+            var e = enemies[i]
+            if (!e.alive) continue
+
+            if (e.state == EnemyState.SQUASHED) {
+                val nt = e.stateTimer - dt
+                enemies[i] = if (nt <= 0f) e.copy(alive = false) else e.copy(stateTimer = nt)
+                continue
+            }
+
+            // Aktifkan musuh bila hampir dengan skrin
+            if (e.x < activeCamLeft || e.x > activeCamRight) continue
+
+            var evx = e.vx
+            var evy = (e.vy + GRAVITY * dt).coerceAtMost(MAX_FALL_SPEED)
+            var ex = e.x + evx * dt
+            val eH = if (e.kind == EnemyKind.KOOPA && e.state == EnemyState.WALKING) 1.12f else 0.86f
+            val eW = 0.82f
+
+            // Pusing balik bila langgar dinding/paip
+            val sideCol = if (evx > 0f) floor(ex + eW).toInt() else floor(ex).toInt()
+            if (isSolidTile(mutableTiles, floor(e.y + eH * 0.5f).toInt(), sideCol)) {
+                evx = -evx
+                ex = e.x
+            }
+
+            var ey = e.y + evy * dt
+            val botRow = floor(ey + eH).toInt()
+            if (evy > 0f && anySolidInRow(mutableTiles, botRow, floor(ex + 0.1f).toInt(), floor(ex + eW - 0.1f).toInt())) {
+                ey = botRow.toFloat() - eH - 0.002f
+                evy = 0f
+            }
+
+            if (ey > MarioLevels.ROWS + 1.5f) {
+                enemies[i] = e.copy(alive = false)
+                continue
+            }
+
+            // Cengkerang Koopa meluncur rempuh musuh lain!
+            if (e.state == EnemyState.SHELL_SLIDING) {
+                for (j in enemies.indices) {
+                    if (i == j) continue
+                    val other = enemies[j]
+                    if (!other.alive || other.state == EnemyState.SQUASHED) continue
+                    if (ex + eW > other.x && ex < other.x + 0.82f && abs(ey - other.y) < 0.9f) {
+                        enemies[j] = other.copy(alive = false)
+                        score += 200
+                        soundEngine.playMarioStomp(sfx, vib)
+                        spawnFireSpark(other.x + 0.4f, other.y + 0.4f, newParticles)
+                    }
+                }
+            }
+
+            e = e.copy(x = ex, y = ey, vx = evx, vy = evy, animPhase = e.animPhase + dt * 8f)
+
+            // Semak sentuhan Mario dengan musuh ini
+            val overlap = p.x + p.width > e.x + 0.06f && p.x < e.x + eW - 0.06f &&
+                p.y + p.height > e.y + 0.06f && p.y < e.y + eH
+            if (overlap) {
+                val stomping = p.vy > 0.5f && (p.y + p.height - e.y) < (eH * 0.62f)
+                if (e.state == EnemyState.SHELL_IDLE) {
+                    // Tendang cengkerang Koopa!
+                    val kickDir = if (p.x + p.width / 2f < e.x + eW / 2f) 1f else -1f
+                    e = e.copy(state = EnemyState.SHELL_SLIDING, vx = kickDir * SHELL_SLIDE_SPEED, x = e.x + kickDir * 0.25f)
+                    score += 100
+                    soundEngine.playMarioStomp(sfx, vib)
+                } else if (stomping) {
+                    // Pijak kepala musuh!
+                    p = p.copy(vy = -9.6f)
+                    soundEngine.playMarioStomp(sfx, vib)
+                    if (e.kind == EnemyKind.GOOMBA) {
+                        e = e.copy(state = EnemyState.SQUASHED, vx = 0f, stateTimer = 0.42f)
+                        score += 100
+                        newParticles.add(
+                            MarioParticle(e.x + 0.4f, e.y, 0f, -2.5f, 0xFFFFFFFF, 0.20f, 0.50f, 0.50f, textPopup = "+100")
+                        )
+                    } else {
+                        // Koopa masuk cengkerang
+                        e = e.copy(state = EnemyState.SHELL_IDLE, vx = 0f, y = e.y + 0.24f)
+                        score += 100
+                        newParticles.add(
+                            MarioParticle(e.x + 0.4f, e.y, 0f, -2.5f, 0xFF69F0AE, 0.20f, 0.50f, 0.50f, textPopup = "+100")
+                        )
+                    }
+                } else if (p.invulnTimer <= 0f) {
+                    // Mario kena langgar musuh
+                    if (p.power != MarioPower.SMALL) {
+                        val oldH = p.height
+                        val nextPower = MarioPower.SMALL
+                        val newH = 0.92f
+                        p = p.copy(
+                            power = nextPower,
+                            y = p.y + (oldH - newH),
+                            invulnTimer = 2.0f,
+                            vy = -5.5f
+                        )
+                        soundEngine.playMarioHurt(sfx, vib)
+                    } else {
+                        soundEngine.playMarioHurt(sfx, vib)
+                        p = p.copy(isDead = true, vy = -12.0f, vx = 0f, deadTimer = 0f)
+                    }
+                }
+            }
+
+            enemies[i] = e
+        }
+
+        // 9. Semak Garisan Penamat (Tiang Bendera)
+        if (!p.isDead && p.x + p.width >= cur.levelDef.flagCol + 0.25f) {
+            val heightRatio = ((MarioLevels.ROWS - 3 - p.y) / 8f).coerceIn(0.15f, 1.0f)
+            val flagBonus = (heightRatio * 2000).toInt()
+            score += flagBonus
+            soundEngine.playMarioStageClear(sfx, vib)
+            newParticles.add(
+                MarioParticle(
+                    x = cur.levelDef.flagCol.toFloat(),
+                    y = p.y,
+                    vx = 0f,
+                    vy = -2.2f,
+                    colorArgb = 0xFFFFD54F,
+                    size = 0.28f,
+                    life = 1.4f,
+                    maxLife = 1.4f,
+                    textPopup = "+$flagBonus!"
+                )
+            )
+            p = p.copy(
+                x = cur.levelDef.flagCol + 0.1f,
+                vx = 0f,
+                vy = 0f,
+                reachedFlag = true,
+                flagSlideTimer = 0f
+            )
+            _uiState.update {
+                it.copy(
+                    tiles = mutableTiles.map { row -> row.toList() },
+                    player = p,
+                    enemies = enemies.filter { en -> en.alive },
+                    items = survivingItems,
+                    fireballs = emptyList(),
+                    coins = updatedCoins,
+                    particles = newParticles,
+                    score = score,
+                    coinCount = coinCount,
+                    lives = lives,
+                    timeLeft = nextTimeLeft,
+                    animTime = nextAnimTime,
+                    statusBanner = "TAHAP ${cur.levelDef.code} SELESAI! +$flagBonus",
+                    bannerTimer = 2.2f
+                )
+            }
+            return
+        }
+
+        // 10. Kamera side-scrolling licin ikut Mario
+        val targetCamX = (p.x - 5.2f).coerceIn(0f, (cur.levelDef.widthCols - 16).coerceAtLeast(0).toFloat())
+        val nextCamX = cur.cameraX + (targetCamX - cur.cameraX) * (dt * 8.5f).coerceIn(0f, 1f)
+
+        _uiState.update {
+            it.copy(
+                tiles = mutableTiles.map { row -> row.toList() },
+                player = p,
+                enemies = enemies.filter { en -> en.alive },
+                items = survivingItems,
+                fireballs = survivingFireballs,
+                coins = updatedCoins,
+                particles = newParticles,
+                cameraX = nextCamX,
+                score = score,
+                coinCount = coinCount,
+                lives = lives,
+                timeLeft = nextTimeLeft,
+                animTime = nextAnimTime,
+                statusBanner = nextBanner,
+                bannerTimer = nextBannerTimer
+            )
+        }
+    }
+
+    private fun getTile(tiles: List<List<TileType>>, row: Int, col: Int): TileType {
+        if (row !in tiles.indices) return TileType.EMPTY
+        val r = tiles[row]
+        if (col !in r.indices) return TileType.EMPTY
+        return r[col]
+    }
+
+    private fun isSolidTile(tiles: List<List<TileType>>, row: Int, col: Int): Boolean {
+        return getTile(tiles, row, col) != TileType.EMPTY
+    }
+
+    private fun anySolidInCol(tiles: List<List<TileType>>, col: Int, fromRow: Int, toRow: Int): Boolean {
+        for (r in fromRow..toRow) {
+            if (isSolidTile(tiles, r, col)) return true
+        }
+        return false
+    }
+
+    private fun anySolidInRow(tiles: List<List<TileType>>, row: Int, fromCol: Int, toCol: Int): Boolean {
+        for (c in fromCol..toCol) {
+            if (isSolidTile(tiles, row, c)) return true
+        }
+        return false
+    }
+
+    private fun spawnBrickShards(x: Float, y: Float, theme: MarioLevelTheme, out: MutableList<MarioParticle>) {
+        val color = when (theme) {
+            MarioLevelTheme.OVERWORLD -> 0xFFD86C34
+            MarioLevelTheme.UNDERGROUND -> 0xFF5C85D6
+            MarioLevelTheme.LAVA_CASTLE -> 0xFF78909C
+        }
+        val dirs = listOf(-3.2f to -9.5f, 3.2f to -9.5f, -2.1f to -6.5f, 2.1f to -6.5f)
+        for ((vx, vy) in dirs) {
+            out.add(MarioParticle(x, y, vx, vy, color, 0.22f, 0.75f, 0.75f))
+        }
+    }
+
+    private fun spawnFireSpark(x: Float, y: Float, out: MutableList<MarioParticle>) {
+        repeat(8) {
+            out.add(
+                MarioParticle(
+                    x = x,
+                    y = y,
+                    vx = Random.nextFloat() * 7f - 3.5f,
+                    vy = Random.nextFloat() * 7f - 4.5f,
+                    colorArgb = if (it % 2 == 0) 0xFFFF6D00 else 0xFFFFEB3B,
+                    size = 0.16f,
+                    life = 0.35f,
+                    maxLife = 0.35f
+                )
+            )
+        }
+    }
+
+    private fun updateParticles(list: List<MarioParticle>, dt: Float): List<MarioParticle> {
+        if (list.isEmpty()) return emptyList()
+        val out = ArrayList<MarioParticle>(list.size)
+        for (pt in list) {
+            val nl = pt.life - dt
+            if (nl > 0f) {
+                val grav = when {
+                    pt.textPopup != null -> 0f
+                    pt.isCoinPop -> 26f
+                    else -> 28f
+                }
+                out.add(
+                    pt.copy(
+                        x = pt.x + pt.vx * dt,
+                        y = pt.y + pt.vy * dt,
+                        vy = pt.vy + grav * dt,
+                        life = nl
+                    )
+                )
+            }
+        }
+        return out
+    }
+
+    private fun saveRunToHistory(playerName: String, score: Int, worldLabel: String, clearedAll: Boolean) {
+        if (historySavedForRun) return
+        historySavedForRun = true
+        prefs.addMatchRecord(
+            MatchRecord(
+                id = System.currentTimeMillis(),
+                gameType = GameTypes.MARIO,
+                whiteName = playerName,
+                blackName = "World $worldLabel",
+                resultText = if (clearedAll) "Tamat Semua Tahap! • Skor $score" else "Game Over di World $worldLabel • Skor $score",
+                totalMoves = score,
+                timestamp = System.currentTimeMillis()
+            )
+        )
+    }
+}
