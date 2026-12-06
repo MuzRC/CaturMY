@@ -18,12 +18,36 @@ enum class MarioPower(val code: String, val label: String) {
     }
 }
 
+enum class MarioDifficulty(
+    val code: String,
+    val label: String,
+    val shortLabel: String,
+    val enemySpeedMult: Float,
+    val timeMult: Float,
+    val windMult: Float
+) {
+    EASY("EASY", "Mudah", "MUDAH", 0.82f, 1.25f, 0.85f),
+    MEDIUM("MEDIUM", "Sederhana", "MEDIUM", 1.00f, 1.00f, 1.00f),
+    HARD("HARD", "Sukar", "SUKAR", 1.25f, 0.80f, 1.20f);
+
+    fun next(): MarioDifficulty = when (this) {
+        EASY -> MEDIUM
+        MEDIUM -> HARD
+        HARD -> EASY
+    }
+
+    companion object {
+        fun fromCode(code: String?): MarioDifficulty = entries.firstOrNull { it.code == code } ?: MEDIUM
+    }
+}
+
 enum class MarioBgmStyle {
     OVERWORLD,
     UNDERGROUND,
     CASTLE,
     GALAXY,
-    BOSS_FINALE
+    BOSS_FINALE,
+    OMEGA_BOSS
 }
 
 enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
@@ -53,7 +77,16 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     DIAMOND_ICE_CAVE(MarioBgmStyle.UNDERGROUND),
     TIME_ZERO_ZONE(MarioBgmStyle.GALAXY),
     GOLDEN_SKY_BRIDGE(MarioBgmStyle.BOSS_FINALE),
-    SHADOW_THRONE(MarioBgmStyle.BOSS_FINALE)
+    SHADOW_THRONE(MarioBgmStyle.BOSS_FINALE),
+    GLOW_MUSHROOM_GARDEN(MarioBgmStyle.OVERWORLD),
+    DINO_FOSSIL_VALLEY(MarioBgmStyle.UNDERGROUND),
+    CLOUD_RAIL_VIADUCT(MarioBgmStyle.OMEGA_BOSS),
+    ATLANTIS_RUINS(MarioBgmStyle.UNDERGROUND),
+    TESLA_LAB(MarioBgmStyle.GALAXY),
+    ORIGAMI_WORLD(MarioBgmStyle.OVERWORLD),
+    FLOATING_LIBRARY(MarioBgmStyle.GALAXY),
+    AIRSHIP_ARMADA(MarioBgmStyle.OMEGA_BOSS),
+    OMEGA_CITADEL(MarioBgmStyle.OMEGA_BOSS)
 }
 
 data class MarioLevelPhysics(
@@ -80,7 +113,7 @@ enum class TileType {
 }
 
 data class MarioLevelDef(
-    val index: Int, // 0..26 (World 1-1..1-9, 2-1..2-9, 3-1..3-9)
+    val index: Int, // 0..35 (World 1-1..1-9, 2-1..2-9, 3-1..3-9, 4-1..4-9)
     val code: String,
     val title: String,
     val subtitle: String,
@@ -208,6 +241,7 @@ data class MarioUiState(
     val playerName: String = "Mario",
     val controlScale: Int = 1, // 0 = Kecil, 1 = Sederhana, 2 = Besar
     val bgmEnabled: Boolean = true,
+    val difficulty: MarioDifficulty = MarioDifficulty.MEDIUM,
     val maxUnlockedLevel: Int = 0,
     val isDevSandbox: Boolean = false,
     val devGodMode: Boolean = false,

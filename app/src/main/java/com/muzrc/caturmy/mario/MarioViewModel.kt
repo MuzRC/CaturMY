@@ -1,6 +1,7 @@
 package com.muzrc.caturmy.mario
 
 import android.app.Application
+import android.content.Context
 import androidx.lifecycle.AndroidViewModel
 import com.muzrc.caturmy.audio.ChessSoundEngine
 import com.muzrc.caturmy.data.AppPreferences
@@ -34,6 +35,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private val prefs = AppPreferences(application)
+    private val marioExtraPrefs = application.getSharedPreferences("caturmy_mario_extra", Context.MODE_PRIVATE)
     private val soundEngine = ChessSoundEngine(application)
 
     private var input = MarioInput()
@@ -55,6 +57,9 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         val s = prefs.loadSettings()
         val save = prefs.loadMarioSave()
         val bests = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS)
+        val savedDifficulty = MarioDifficulty.fromCode(
+            marioExtraPrefs.getString("mario_difficulty", MarioDifficulty.MEDIUM.code)
+        )
         var maxUnlocked = prefs.loadMarioMaxUnlockedLevel()
         if (save.exists && save.levelIndex > maxUnlocked) {
             maxUnlocked = prefs.unlockMarioLevel(save.levelIndex)
@@ -64,6 +69,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 playerName = s.marioPlayerName,
                 controlScale = s.marioControlScale,
                 bgmEnabled = s.marioBgmEnabled,
+                difficulty = savedDifficulty,
                 maxUnlockedLevel = maxUnlocked,
                 savedGame = save,
                 bestScores = bests
@@ -398,6 +404,46 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun cycleDifficulty() {
+        setDifficulty(_uiState.value.difficulty.next())
+    }
+
+    fun setDifficulty(difficulty: MarioDifficulty) {
+        marioExtraPrefs.edit().putString("mario_difficulty", difficulty.code).apply()
+        val cur = _uiState.value
+        val oldDiff = cur.difficulty
+        if (oldDiff == difficulty) return
+
+        if (cur.screenMode == MarioScreenMode.PLAYING && !cur.isGameOver && !cur.isAllCleared) {
+            val baseEnemySpeed = ENEMY_WALK_SPEED * cur.levelDef.physics.enemySpeedScale * difficulty.enemySpeedMult
+            val adjustedEnemies = cur.enemies.map { e ->
+                if (e.state == EnemyState.WALKING) {
+                    val dir = if (e.vx >= 0f) 1f else -1f
+                    e.copy(vx = dir * baseEnemySpeed)
+                } else {
+                    e
+                }
+            }
+            val maxTimeForDiff = cur.levelDef.physics.timeLimitSeconds * difficulty.timeMult
+            val scaledTime = if (oldDiff.timeMult > 0f) {
+                (cur.timeLeft * (difficulty.timeMult / oldDiff.timeMult)).coerceIn(15f, maxTimeForDiff)
+            } else {
+                maxTimeForDiff
+            }
+            _uiState.update {
+                it.copy(
+                    difficulty = difficulty,
+                    enemies = adjustedEnemies,
+                    timeLeft = scaledTime,
+                    statusBanner = "KESUKARAN: ${difficulty.label.uppercase()}",
+                    bannerTimer = 1.3f
+                )
+            }
+        } else {
+            _uiState.update { it.copy(difficulty = difficulty) }
+        }
+    }
+
     fun togglePause() {
         val cur = _uiState.value
         if (cur.screenMode != MarioScreenMode.PLAYING || cur.isGameOver || cur.isAllCleared) return
@@ -431,7 +477,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         customBanner: String? = null
     ) {
         val def = MarioLevels.getLevel(levelIndex)
-        val enemySpeed = ENEMY_WALK_SPEED * def.physics.enemySpeedScale
+        val diff = _uiState.value.difficulty
+        val enemySpeed = ENEMY_WALK_SPEED * def.physics.enemySpeedScale * diff.enemySpeedMult
         val enemies = def.initialEnemies.map { (c, r, kind) ->
             MarioEnemy(
                 id = nextEntityId++,
@@ -470,7 +517,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 score = score,
                 coinCount = coins,
                 lives = lives,
-                timeLeft = def.physics.timeLimitSeconds,
+                timeLeft = (def.physics.timeLimitSeconds * diff.timeMult).coerceAtLeast(60f),
                 statusBanner = customBanner ?: defaultBanner,
                 bannerTimer = 2.0f,
                 saveNotice = null
@@ -479,7 +526,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =========================================================================
-    // GELUNG SIMULASI 60FPS + FIZIK KHAS 27 DUNIA + SANDBOX
+    // GELUNG SIMULASI 60FPS + FIZIK KHAS 36 DUNIA + KESUKARAN + SANDBOX
     // =========================================================================
     fun stepFrame(dtRaw: Float) {
         val cur = _uiState.value
@@ -492,6 +539,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         val sfx = settings.soundEnabled
         val vib = settings.vibrationEnabled
         val phys = cur.levelDef.physics
+        val diff = cur.difficulty
 
         val nextAnimTime = cur.animTime + dt
         val nextBannerTimer = (cur.bannerTimer - dt).coerceAtLeast(0f)
@@ -772,7 +820,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 else -> 0f
             }
             if (windFactor > 0f) {
-                vx = (vx + phys.windAccel * windFactor * dt).coerceIn(-maxSpeed, maxSpeed)
+                vx = (vx + (phys.windAccel * diff.windMult) * windFactor * dt).coerceIn(-maxSpeed, maxSpeed)
             }
         }
 
@@ -1105,7 +1153,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
 
-            e = e.copy(x = ex, y = ey, vx = evx, vy = evy, animPhase = e.animPhase + dt * (8f * phys.enemySpeedScale))
+            e = e.copy(x = ex, y = ey, vx = evx, vy = evy, animPhase = e.animPhase + dt * (8f * phys.enemySpeedScale * diff.enemySpeedMult))
 
             val overlap = p.x + p.width > e.x + 0.06f && p.x < e.x + eW - 0.06f &&
                 p.y + p.height > e.y + 0.06f && p.y < e.y + eH
@@ -1628,6 +1676,178 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            MarioLevelTheme.GLOW_MUSHROOM_GARDEN -> {
+                // Spora bercahaya neon terapung lembut di taman cendawan
+                if (Random.nextFloat() < 0.22f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 2.5f + Random.nextFloat() * 9.0f,
+                            vx = Random.nextFloat() * 1.2f - 0.6f,
+                            vy = -0.8f - Random.nextFloat() * 0.8f,
+                            colorArgb = if (Random.nextBoolean()) 0xDD18FFFF else 0xDDEA80FC,
+                            size = 0.14f,
+                            life = 1.3f,
+                            maxLife = 1.3f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.DINO_FOSSIL_VALLEY -> {
+                // Debu tanah merah prasejarah melayang ditiup bayu lembah
+                if (Random.nextFloat() < 0.20f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + 18f,
+                            y = 2.0f + Random.nextFloat() * 9.5f,
+                            vx = -4.0f - Random.nextFloat() * 2.0f,
+                            vy = 0.2f - Random.nextFloat() * 0.4f,
+                            colorArgb = 0xAAFFAB91,
+                            size = 0.12f,
+                            life = 1.0f,
+                            maxLife = 1.0f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.CLOUD_RAIL_VIADUCT -> {
+                // Kepulan asap wap kereta api ekspres meluncur ke kanan
+                if (Random.nextFloat() < 0.26f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX - 0.5f,
+                            y = 1.6f + Random.nextFloat() * 8.5f,
+                            vx = 9.8f + Random.nextFloat() * 3.0f,
+                            vy = -0.5f - Random.nextFloat() * 0.5f,
+                            colorArgb = 0x99ECEFF1,
+                            size = 0.20f,
+                            life = 0.95f,
+                            maxLife = 0.95f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.ATLANTIS_RUINS -> {
+                // Buih kristal firus naik dari runtuhan Atlantis
+                if (Random.nextFloat() < 0.22f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 12.2f,
+                            vx = -1.8f + Random.nextFloat() * 0.8f,
+                            vy = -2.0f - Random.nextFloat() * 1.1f,
+                            colorArgb = if (Random.nextBoolean()) 0xCC64FFDA else 0xB3B2EBF2,
+                            size = 0.15f,
+                            life = 1.5f,
+                            maxLife = 1.5f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.TESLA_LAB -> {
+                // Percikan bunga api statik biru-putih di makmal Tesla
+                if (Random.nextFloat() < 0.26f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 1.5f + Random.nextFloat() * 9.5f,
+                            vx = Random.nextFloat() * 4.4f - 2.2f,
+                            vy = Random.nextFloat() * 3.2f - 1.6f,
+                            colorArgb = if (Random.nextBoolean()) 0xEE00E5FF else 0xEEFFFFFF,
+                            size = 0.12f,
+                            life = 0.55f,
+                            maxLife = 0.55f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.ORIGAMI_WORLD -> {
+                // Serpihan kertas origami pastel melayang ditiup angin depan
+                if (Random.nextFloat() < 0.22f) {
+                    val col = when (Random.nextInt(3)) {
+                        0 -> 0xDDFFF59D
+                        1 -> 0xDDFFAB91
+                        else -> 0xDD80DEEA
+                    }
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + 18f,
+                            y = 0.6f + Random.nextFloat() * 9.5f,
+                            vx = -6.8f - Random.nextFloat() * 2.4f,
+                            vy = 1.1f + Random.nextFloat() * 0.9f,
+                            colorArgb = col,
+                            size = 0.16f,
+                            life = 1.15f,
+                            maxLife = 1.15f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.FLOATING_LIBRARY -> {
+                // Debu cahaya sihir emas & helaian buku bercahaya terapung
+                if (Random.nextFloat() < 0.22f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 1.5f + Random.nextFloat() * 9.5f,
+                            vx = Random.nextFloat() * 1.4f - 0.7f,
+                            vy = -1.0f - Random.nextFloat() * 0.7f,
+                            colorArgb = if (Random.nextBoolean()) 0xDDFFD54F else 0xDDFFF9C4,
+                            size = 0.14f,
+                            life = 1.3f,
+                            maxLife = 1.3f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.AIRSHIP_ARMADA -> {
+                // Asap enjin & bara ribut ditiup angin kencang armada
+                if (Random.nextFloat() < 0.28f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + 18.5f,
+                            y = 1.8f + Random.nextFloat() * 9.5f,
+                            vx = -9.5f - Random.nextFloat() * 3.0f,
+                            vy = -0.6f + Random.nextFloat() * 1.2f,
+                            colorArgb = if (Random.nextBoolean()) 0xAAFFAB40 else 0x88B0BEC5,
+                            size = 0.15f,
+                            life = 0.85f,
+                            maxLife = 0.85f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.OMEGA_CITADEL -> {
+                // Percikan plasma dimensi emas-merah-biru di Kubu Omega
+                if (Random.nextFloat() < 0.30f) {
+                    val col = when (Random.nextInt(3)) {
+                        0 -> 0xEEFFD54F
+                        1 -> 0xEEFF1744
+                        else -> 0xEE00E5FF
+                    }
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 12.4f,
+                            vx = Random.nextFloat() * 2.0f - 1.0f,
+                            vy = -2.8f - Random.nextFloat() * 1.8f,
+                            colorArgb = col,
+                            size = 0.15f,
+                            life = 1.05f,
+                            maxLife = 1.05f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
             else -> Unit
         }
     }
@@ -1686,6 +1906,15 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             MarioLevelTheme.TIME_ZERO_ZONE -> 0xFF40C4FF
             MarioLevelTheme.GOLDEN_SKY_BRIDGE -> 0xFFFFD54F
             MarioLevelTheme.SHADOW_THRONE -> 0xFF7B1FA2
+            MarioLevelTheme.GLOW_MUSHROOM_GARDEN -> 0xFF18FFFF
+            MarioLevelTheme.DINO_FOSSIL_VALLEY -> 0xFFD84315
+            MarioLevelTheme.CLOUD_RAIL_VIADUCT -> 0xFF90A4AE
+            MarioLevelTheme.ATLANTIS_RUINS -> 0xFF26A69A
+            MarioLevelTheme.TESLA_LAB -> 0xFF00E5FF
+            MarioLevelTheme.ORIGAMI_WORLD -> 0xFFFF8A65
+            MarioLevelTheme.FLOATING_LIBRARY -> 0xFFFFCA28
+            MarioLevelTheme.AIRSHIP_ARMADA -> 0xFF8D6E63
+            MarioLevelTheme.OMEGA_CITADEL -> 0xFFFF1744
         }
         val dirs = listOf(-3.2f to -9.5f, 3.2f to -9.5f, -2.1f to -6.5f, 2.1f to -6.5f)
         for ((vx, vy) in dirs) {

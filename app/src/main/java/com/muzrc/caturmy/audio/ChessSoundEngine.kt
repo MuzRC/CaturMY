@@ -182,7 +182,7 @@ class ChessSoundEngine(private val context: Context) {
     }
 
     // =========================================================================
-    // PENJANA TEMA 8-BIT SUPER MARIO (5 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
+    // PENJANA TEMA 8-BIT SUPER MARIO (6 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
     // =========================================================================
     fun startMarioBgm(style: MarioBgmStyle, enabled: Boolean = true) {
         if (!enabled) {
@@ -201,6 +201,7 @@ class ChessSoundEngine(private val context: Context) {
                     MarioBgmStyle.CASTLE -> 109      // 128 langkah ≈ 14.0 saat
                     MarioBgmStyle.GALAXY -> 114      // 128 langkah ≈ 14.6 saat
                     MarioBgmStyle.BOSS_FINALE -> 105 // 144 langkah ≈ 15.1 saat
+                    MarioBgmStyle.OMEGA_BOSS -> 107  // 144 langkah ≈ 15.4 saat
                 }
                 val stepSamples = (sampleRate * stepMs) / 1000
                 val minBuf = AudioTrack.getMinBufferSize(
@@ -251,6 +252,7 @@ class ChessSoundEngine(private val context: Context) {
                     val dutyCycle = when (style) {
                         MarioBgmStyle.GALAXY -> 0.50
                         MarioBgmStyle.BOSS_FINALE -> 0.125
+                        MarioBgmStyle.OMEGA_BOSS -> 0.30
                         else -> 0.25
                     }
 
@@ -506,6 +508,44 @@ class ChessSoundEngine(private val context: Context) {
                     48, 55, 60, 55, 47, 54, 59, 54, 40, 47, 52, 55, 59, 0, 47, 0,
                     // Bes Penutup
                     40, 47, 52, 47, 40, 0, 47, 0, 40, 0, 0, 0, 40, 0, 0, 0
+                )
+                lead to bass
+            }
+
+            // MELODI BARU KE-6: Derap Bos Armada / Kubu Omega (144 langkah ≈ 15.4 saat)
+            // Nada D Minor berentak derap perang staccato & klimaks bos epik
+            MarioBgmStyle.OMEGA_BOSS -> {
+                val lead = intArrayOf(
+                    // Intro derap armada (D5 - F5 - A5 - Bb5 - A5 - G5 - F5 - E5)
+                    74, 0, 74, 74, 77, 0, 81, 0, 82, 0, 81, 79, 77, 0, 76, 0,
+                    74, 0, 74, 74, 81, 0, 84, 0, 85, 0, 81, 79, 76, 0, 0, 0,
+                    // Frasa A: Serangan kapal perang udara
+                    86, 0, 86, 84, 82, 0, 81, 79, 77, 79, 81, 0, 74, 0, 0, 0,
+                    82, 0, 82, 81, 79, 0, 77, 76, 77, 79, 81, 82, 81, 0, 76, 0,
+                    // Frasa B: Derap kuasa Omega menaik (Bb -> C -> Dm -> A7)
+                    70, 74, 77, 82, 0, 81, 77, 74, 72, 76, 79, 84, 0, 82, 79, 76,
+                    74, 77, 81, 86, 0, 84, 81, 77, 85, 81, 76, 81, 85, 0, 0, 0,
+                    // Frasa C: Klimaks pertempuran teras Omega
+                    86, 86, 0, 85, 86, 0, 89, 0, 88, 0, 86, 84, 82, 0, 81, 0,
+                    82, 84, 86, 88, 89, 0, 88, 0, 86, 0, 85, 0, 86, 0, 0, 0,
+                    // Penutup gema perang
+                    86, 81, 77, 74, 86, 0, 85, 0, 86, 0, 0, 0, 0, 0, 0, 0
+                )
+                val bass = intArrayOf(
+                    // Bes derap perang (D2 / A2 / Bb2)
+                    38, 38, 50, 38, 45, 38, 50, 38, 46, 46, 58, 46, 45, 0, 40, 0,
+                    38, 38, 50, 38, 41, 38, 43, 38, 45, 45, 57, 45, 45, 0, 33, 0,
+                    // Bes Frasa A
+                    38, 50, 38, 50, 46, 58, 46, 58, 41, 53, 41, 53, 38, 45, 50, 0,
+                    43, 55, 43, 55, 48, 60, 48, 60, 45, 52, 57, 52, 45, 0, 37, 0,
+                    // Bes Frasa B
+                    46, 46, 53, 46, 46, 46, 53, 46, 48, 48, 55, 48, 48, 48, 55, 48,
+                    50, 50, 57, 50, 50, 50, 57, 50, 45, 49, 52, 57, 45, 0, 37, 0,
+                    // Bes Frasa C (Derap pantas)
+                    38, 45, 50, 45, 38, 45, 50, 45, 43, 50, 55, 50, 41, 48, 53, 48,
+                    46, 53, 58, 53, 45, 52, 57, 52, 38, 45, 50, 45, 38, 0, 45, 0,
+                    // Bes Penutup
+                    38, 45, 50, 45, 38, 0, 45, 0, 38, 0, 0, 0, 38, 0, 0, 0
                 )
                 lead to bass
             }
