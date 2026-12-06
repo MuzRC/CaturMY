@@ -182,7 +182,7 @@ class ChessSoundEngine(private val context: Context) {
     }
 
     // =========================================================================
-    // PENJANA TEMA 8-BIT SUPER MARIO (6 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
+    // PENJANA TEMA 8-BIT SUPER MARIO (7 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
     // =========================================================================
     fun startMarioBgm(style: MarioBgmStyle, enabled: Boolean = true) {
         if (!enabled) {
@@ -200,8 +200,9 @@ class ChessSoundEngine(private val context: Context) {
                     MarioBgmStyle.UNDERGROUND -> 142 // 96 langkah  ≈ 13.6 saat
                     MarioBgmStyle.CASTLE -> 109      // 128 langkah ≈ 14.0 saat
                     MarioBgmStyle.GALAXY -> 114      // 128 langkah ≈ 14.6 saat
-                    MarioBgmStyle.BOSS_FINALE -> 105 // 144 langkah ≈ 15.1 saat
-                    MarioBgmStyle.OMEGA_BOSS -> 107  // 144 langkah ≈ 15.4 saat
+                    MarioBgmStyle.BOSS_FINALE -> 105    // 144 langkah ≈ 15.1 saat
+                    MarioBgmStyle.OMEGA_BOSS -> 107     // 144 langkah ≈ 15.4 saat
+                    MarioBgmStyle.COSMIC_EMPEROR -> 108 // 144 langkah ≈ 15.6 saat
                 }
                 val stepSamples = (sampleRate * stepMs) / 1000
                 val minBuf = AudioTrack.getMinBufferSize(
@@ -253,6 +254,7 @@ class ChessSoundEngine(private val context: Context) {
                         MarioBgmStyle.GALAXY -> 0.50
                         MarioBgmStyle.BOSS_FINALE -> 0.125
                         MarioBgmStyle.OMEGA_BOSS -> 0.30
+                        MarioBgmStyle.COSMIC_EMPEROR -> 0.38
                         else -> 0.25
                     }
 
@@ -546,6 +548,44 @@ class ChessSoundEngine(private val context: Context) {
                     46, 53, 58, 53, 45, 52, 57, 52, 38, 45, 50, 45, 38, 0, 45, 0,
                     // Bes Penutup
                     38, 45, 50, 45, 38, 0, 45, 0, 38, 0, 0, 0, 38, 0, 0, 0
+                )
+                lead to bass
+            }
+
+            // MELODI BARU KE-7: Maharaja Kosmos / World 5 Bos (144 langkah ≈ 15.6 saat)
+            // Nada C Minor Dramatik Epik dengan alunan fanfare diraja & arpeggio kosmik
+            MarioBgmStyle.COSMIC_EMPEROR -> {
+                val lead = intArrayOf(
+                    // Intro Fanfare Maharaja Kosmos (C5 - G5 - Ab5 - G5 - F5 - Eb5 - D5 - B4)
+                    72, 0, 79, 0, 80, 0, 79, 77, 75, 0, 74, 72, 71, 0, 79, 0,
+                    72, 0, 79, 0, 84, 0, 82, 80, 79, 0, 77, 75, 74, 0, 0, 0,
+                    // Frasa A: Serangan teras kosmos (C6 - B5 - C6 - Eb6 - D6 - C6 - Bb5 - G5)
+                    84, 83, 84, 0, 87, 0, 86, 84, 82, 0, 80, 79, 77, 0, 79, 0,
+                    80, 79, 80, 0, 84, 0, 82, 80, 79, 0, 77, 75, 74, 0, 71, 0,
+                    // Frasa B: Arpeggio Lohong Hitam menaik (Ab -> Bb -> Cm -> G7)
+                    68, 72, 75, 80, 0, 79, 75, 72, 70, 74, 77, 82, 0, 80, 77, 74,
+                    72, 75, 79, 84, 0, 82, 79, 75, 83, 79, 74, 79, 83, 0, 0, 0,
+                    // Frasa C: Pertarungan Akhir Maharaja Kosmos oktaf tinggi
+                    84, 0, 83, 84, 87, 0, 86, 0, 84, 0, 82, 80, 79, 0, 77, 0,
+                    80, 82, 84, 86, 87, 0, 86, 0, 84, 0, 83, 0, 84, 0, 0, 0,
+                    // Penutup Gema Istana Kosmos
+                    84, 79, 75, 72, 84, 0, 83, 0, 84, 0, 0, 0, 0, 0, 0, 0
+                )
+                val bass = intArrayOf(
+                    // Bes Fanfare (C2 / G2 / Ab2)
+                    36, 36, 48, 36, 43, 36, 48, 36, 44, 44, 56, 44, 43, 0, 35, 0,
+                    36, 36, 48, 36, 39, 36, 41, 36, 43, 43, 55, 43, 43, 0, 31, 0,
+                    // Bes Frasa A
+                    36, 48, 36, 48, 39, 51, 39, 51, 41, 53, 41, 53, 43, 55, 43, 0,
+                    44, 56, 44, 56, 41, 53, 41, 53, 43, 50, 55, 50, 43, 0, 35, 0,
+                    // Bes Frasa B
+                    44, 44, 51, 44, 44, 44, 51, 44, 46, 46, 53, 46, 46, 46, 53, 46,
+                    48, 48, 55, 48, 48, 48, 55, 48, 43, 47, 50, 55, 43, 0, 35, 0,
+                    // Bes Frasa C (Ostinato Kosmik)
+                    36, 43, 48, 43, 36, 43, 48, 43, 39, 46, 51, 46, 41, 48, 53, 48,
+                    44, 51, 56, 51, 43, 50, 55, 50, 36, 43, 48, 43, 36, 0, 43, 0,
+                    // Bes Penutup
+                    36, 43, 48, 43, 36, 0, 43, 0, 36, 0, 0, 0, 36, 0, 0, 0
                 )
                 lead to bass
             }

@@ -1,5 +1,6 @@
 package com.muzrc.caturmy.updater
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +8,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
@@ -14,8 +16,10 @@ import android.os.Environment
 import android.os.IBinder
 import android.os.PowerManager
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.muzrc.caturmy.BuildConfig
+import com.muzrc.caturmy.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -39,15 +43,168 @@ data class UpdateUiState(
     val latestVersion: String? = null,
     val releaseNotes: String? = null,
     val downloadedApkPath: String? = null,
-    val hasUpdate: Boolean = false
+    val hasUpdate: Boolean = false,
+    val showUpdateDialog: Boolean = false,
+    val remoteVersionCode: Int = 0
 )
 
 object UpdateManager {
+    const val EXTRA_OPEN_UPDATE_DIALOG = "com.muzrc.caturmy.EXTRA_OPEN_UPDATE_DIALOG"
+    private const val PREFS_NAME = "caturmy_update_prefs"
+    private const val KEY_LAST_NOTIFIED_CODE = "last_notified_version_code"
+    private const val ALERT_CHANNEL_ID = "caturmy_update_alert_channel"
+    private const val NOTIF_ID_AVAILABLE = 7003
+    private const val VERSION_JSON_URL =
+        "https://raw.githubusercontent.com/MuzRC/CaturMY/main/version.json"
+
     private val _state = MutableStateFlow(UpdateUiState())
     val state: StateFlow<UpdateUiState> = _state.asStateFlow()
 
+    private val silentScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var silentCheckJob: Job? = null
+
     fun updateState(transform: (UpdateUiState) -> UpdateUiState) {
         _state.value = transform(_state.value)
+    }
+
+    fun dismissUpdateDialog() {
+        updateState { it.copy(showUpdateDialog = false) }
+    }
+
+    fun openUpdateDialogIfAvailable() {
+        val cur = _state.value
+        if (cur.hasUpdate || cur.isDownloading || cur.downloadedApkPath != null) {
+            updateState { it.copy(showUpdateDialog = true) }
+        }
+    }
+
+    /**
+     * Semakan senyap di latar belakang semasa aplikasi dibuka.
+     * Jika telefon offline atau gagal sambung, aplikasi kekal senyap tanpa ralat.
+     */
+    fun checkForUpdateSilently(context: Context, forceDialog: Boolean = false) {
+        val appCtx = context.applicationContext
+        if (silentCheckJob?.isActive == true) return
+        val cur = _state.value
+        if (cur.isDownloading) return
+
+        silentCheckJob = silentScope.launch {
+            try {
+                val conn = (URL(VERSION_JSON_URL).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 6000
+                    readTimeout = 6000
+                    requestMethod = "GET"
+                }
+                val jsonText = try {
+                    if (conn.responseCode !in 200..299) return@launch
+                    conn.inputStream.bufferedReader().use { it.readText() }
+                } finally {
+                    conn.disconnect()
+                }
+
+                val obj = JSONObject(jsonText)
+                val remoteCode = obj.optInt("versionCode", 0)
+                val remoteName = obj.optString("versionName", obj.optString("latestVersion", ""))
+                val apkUrl = obj.optString("apkUrl", obj.optString("downloadUrl", ""))
+                val notes = obj.optString("releaseNotes", "").trim()
+
+                if (remoteCode > BuildConfig.VERSION_CODE && apkUrl.isNotBlank()) {
+                    val versionLabel = remoteName.ifBlank { remoteCode.toString() }
+                    updateState {
+                        it.copy(
+                            hasUpdate = true,
+                            latestVersion = versionLabel,
+                            remoteVersionCode = remoteCode,
+                            releaseNotes = notes.ifBlank { null },
+                            statusMessage = "Kemaskini baharu CaturMY v$versionLabel tersedia!",
+                            showUpdateDialog = true
+                        )
+                    }
+
+                    val prefs = appCtx.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                    val lastNotified = prefs.getInt(KEY_LAST_NOTIFIED_CODE, 0)
+                    if (remoteCode > lastNotified || forceDialog) {
+                        showUpdateAvailableNotification(appCtx, versionLabel, notes)
+                        prefs.edit().putInt(KEY_LAST_NOTIFIED_CODE, remoteCode).apply()
+                    }
+                }
+            } catch (_: Exception) {
+                // Offline-first: kekal senyap jika tiada internet
+            }
+        }
+    }
+
+    private fun showUpdateAvailableNotification(
+        context: Context,
+        versionName: String,
+        releaseNotes: String
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) return
+        }
+
+        val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                ALERT_CHANNEL_ID,
+                "Notifikasi Versi Baharu CaturMY",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Makluman apabila versi terkini CaturMY tersedia untuk dimuat turun."
+            }
+            nm.createNotificationChannel(channel)
+        }
+
+        val piFlags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        } else {
+            PendingIntent.FLAG_UPDATE_CURRENT
+        }
+
+        val openAppIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            putExtra(EXTRA_OPEN_UPDATE_DIALOG, true)
+        }
+        val openPendingIntent = PendingIntent.getActivity(context, 201, openAppIntent, piFlags)
+
+        val downloadIntent = Intent(context, ApkUpdateService::class.java).apply {
+            action = ApkUpdateService.ACTION_CHECK_AND_DOWNLOAD
+        }
+        val downloadPendingIntent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            PendingIntent.getForegroundService(context, 202, downloadIntent, piFlags)
+        } else {
+            PendingIntent.getService(context, 202, downloadIntent, piFlags)
+        }
+
+        val summary = releaseNotes
+            .lineSequence()
+            .firstOrNull { it.isNotBlank() }
+            ?.trim()
+            ?: "Versi baharu CaturMY v$versionName sedia dimuat turun."
+
+        val notif = NotificationCompat.Builder(context, ALERT_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("Kemaskini CaturMY v$versionName Tersedia!")
+            .setContentText(summary)
+            .setStyle(
+                NotificationCompat.BigTextStyle().bigText(
+                    if (releaseNotes.isNotBlank()) releaseNotes else summary
+                )
+            )
+            .setAutoCancel(true)
+            .setContentIntent(openPendingIntent)
+            .addAction(
+                android.R.drawable.stat_sys_download,
+                "Muat Turun",
+                downloadPendingIntent
+            )
+            .build()
+
+        nm.notify(NOTIF_ID_AVAILABLE, notif)
     }
 
     fun startCheckAndDownload(context: Context) {
@@ -161,6 +318,7 @@ class ApkUpdateService : Service() {
                         isChecking = false,
                         isDownloading = false,
                         hasUpdate = false,
+                        showUpdateDialog = false,
                         latestVersion = remoteName.ifBlank { BuildConfig.VERSION_NAME },
                         releaseNotes = notes.ifBlank { null },
                         statusMessage = "Aplikasi sudah versi terkini (v${BuildConfig.VERSION_NAME})."
@@ -175,6 +333,7 @@ class ApkUpdateService : Service() {
                     isChecking = false,
                     isDownloading = true,
                     hasUpdate = true,
+                    remoteVersionCode = remoteCode,
                     latestVersion = remoteName,
                     releaseNotes = notes,
                     progress = 0,

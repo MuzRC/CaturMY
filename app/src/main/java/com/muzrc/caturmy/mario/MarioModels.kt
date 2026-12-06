@@ -47,7 +47,8 @@ enum class MarioBgmStyle {
     CASTLE,
     GALAXY,
     BOSS_FINALE,
-    OMEGA_BOSS
+    OMEGA_BOSS,
+    COSMIC_EMPEROR
 }
 
 enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
@@ -86,7 +87,16 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     ORIGAMI_WORLD(MarioBgmStyle.OVERWORLD),
     FLOATING_LIBRARY(MarioBgmStyle.GALAXY),
     AIRSHIP_ARMADA(MarioBgmStyle.OMEGA_BOSS),
-    OMEGA_CITADEL(MarioBgmStyle.OMEGA_BOSS)
+    OMEGA_CITADEL(MarioBgmStyle.OMEGA_BOSS),
+    SHINOBI_ROOFTOPS(MarioBgmStyle.OVERWORLD),
+    MINE_RAIL_TUNNEL(MarioBgmStyle.UNDERGROUND),
+    MIDNIGHT_CIRCUS(MarioBgmStyle.OVERWORLD),
+    MAGNETIC_CITY(MarioBgmStyle.GALAXY),
+    POLAR_AURORA_PEAKS(MarioBgmStyle.COSMIC_EMPEROR),
+    TOY_BLOCK_TOWN(MarioBgmStyle.OVERWORLD),
+    HOURGLASS_SANDSTORM(MarioBgmStyle.CASTLE),
+    SOLAR_CORE_REACTOR(MarioBgmStyle.COSMIC_EMPEROR),
+    COSMIC_EMPEROR_PALACE(MarioBgmStyle.COSMIC_EMPEROR)
 }
 
 data class MarioLevelPhysics(
@@ -113,7 +123,7 @@ enum class TileType {
 }
 
 data class MarioLevelDef(
-    val index: Int, // 0..35 (World 1-1..1-9, 2-1..2-9, 3-1..3-9, 4-1..4-9)
+    val index: Int, // 0..44 (World 1-1..1-9, 2-1..2-9, 3-1..3-9, 4-1..4-9, 5-1..5-9)
     val code: String,
     val title: String,
     val subtitle: String,
