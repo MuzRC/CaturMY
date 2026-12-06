@@ -1352,6 +1352,114 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
             }
+            MarioLevelTheme.CYBER_CITY -> {
+                // Jalur cahaya neon meluncur ke kanan ikut angin belakang
+                if (Random.nextFloat() < 0.22f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX - 0.5f,
+                            y = 1.8f + Random.nextFloat() * 9.2f,
+                            vx = 10.5f + Random.nextFloat() * 3.5f,
+                            vy = 0f,
+                            colorArgb = if (Random.nextBoolean()) 0xCC00E5FF else 0xCCFF4081,
+                            size = 0.12f,
+                            life = 0.85f,
+                            maxLife = 0.85f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.CLOCKWORK_FACTORY -> {
+                // Kepulan wap panas naik dari kilang gear
+                if (Random.nextFloat() < 0.18f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 11.8f,
+                            vx = Random.nextFloat() * 0.8f - 0.4f,
+                            vy = -1.8f - Random.nextFloat() * 1.0f,
+                            colorArgb = 0x88CFD8DC,
+                            size = 0.19f,
+                            life = 1.15f,
+                            maxLife = 1.15f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.ACID_SWAMP -> {
+                // Gelembung toksik hijau naik dari tasik asid
+                if (Random.nextFloat() < 0.20f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 12.6f,
+                            vx = Random.nextFloat() * 0.6f - 0.3f,
+                            vy = -1.9f - Random.nextFloat() * 1.1f,
+                            colorArgb = 0xCC76FF03,
+                            size = 0.15f,
+                            life = 1.2f,
+                            maxLife = 1.2f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.THUNDER_TOWER -> {
+                // Hujan ribut turun serong mengikut angin taufan
+                if (Random.nextFloat() < 0.42f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + 2f + Random.nextFloat() * 18f,
+                            y = 0.2f,
+                            vx = -8.2f,
+                            vy = 11.5f,
+                            colorArgb = 0x9990CAF9,
+                            size = 0.10f,
+                            life = 0.85f,
+                            maxLife = 0.85f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.SAKURA_GARDEN -> {
+                // Kelopak bunga sakura melayang lembut ke kanan
+                if (Random.nextFloat() < 0.24f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX - 0.5f + Random.nextFloat() * 16f,
+                            y = 0.3f,
+                            vx = 2.6f + Random.nextFloat() * 1.4f,
+                            vy = 1.3f + Random.nextFloat() * 0.7f,
+                            colorArgb = if (Random.nextBoolean()) 0xDDFF80AB else 0xDDF8BBD0,
+                            size = 0.14f,
+                            life = 1.6f,
+                            maxLife = 1.6f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
+            MarioLevelTheme.GALAXY_CORE -> {
+                // Debu bintang emas & nebula ungu berlegar
+                if (Random.nextFloat() < 0.26f) {
+                    out.add(
+                        MarioParticle(
+                            x = cameraX + Random.nextFloat() * 18f,
+                            y = 1.0f + Random.nextFloat() * 11.0f,
+                            vx = Random.nextFloat() * 2.2f - 1.1f,
+                            vy = Random.nextFloat() * 1.6f - 0.8f,
+                            colorArgb = if (Random.nextBoolean()) 0xDDFFD54F else 0xDDEA80FC,
+                            size = 0.13f,
+                            life = 1.0f,
+                            maxLife = 1.0f,
+                            noGravity = true
+                        )
+                    )
+                }
+            }
             else -> Unit
         }
     }
@@ -1395,6 +1503,12 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             MarioLevelTheme.DEEP_OCEAN -> 0xFF26C6DA
             MarioLevelTheme.SPACE_STATION -> 0xFF90A4AE
             MarioLevelTheme.DRAGON_FORTRESS -> 0xFF8D1C1C
+            MarioLevelTheme.CYBER_CITY -> 0xFF00E5FF
+            MarioLevelTheme.CLOCKWORK_FACTORY -> 0xFFB87333
+            MarioLevelTheme.ACID_SWAMP -> 0xFF558B2F
+            MarioLevelTheme.THUNDER_TOWER -> 0xFF546E7A
+            MarioLevelTheme.SAKURA_GARDEN -> 0xFFF48FB1
+            MarioLevelTheme.GALAXY_CORE -> 0xFFAB47BC
         }
         val dirs = listOf(-3.2f to -9.5f, 3.2f to -9.5f, -2.1f to -6.5f, 2.1f to -6.5f)
         for ((vx, vy) in dirs) {

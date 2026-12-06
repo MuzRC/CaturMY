@@ -182,7 +182,7 @@ class ChessSoundEngine(private val context: Context) {
     }
 
     // =========================================================================
-    // PENJANA TEMA 8-BIT SUPER MARIO (SATU PUSINGAN PENUH, TANPA LOOP)
+    // PENJANA TEMA 8-BIT SUPER MARIO (4 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
     // =========================================================================
     fun startMarioBgm(style: MarioBgmStyle, enabled: Boolean = true) {
         if (!enabled) {
@@ -190,7 +190,6 @@ class ChessSoundEngine(private val context: Context) {
             return
         }
         synchronized(bgmLock) {
-            // Sentiasa mula semula dari not pertama bila dipanggil (mula game / respawn / dunia baru)
             stopMarioBgmLocked()
             bgmRunning = true
 
@@ -200,6 +199,7 @@ class ChessSoundEngine(private val context: Context) {
                     MarioBgmStyle.OVERWORLD -> 132   // 144 langkah ≈ 19.0 saat
                     MarioBgmStyle.UNDERGROUND -> 142 // 96 langkah  ≈ 13.6 saat
                     MarioBgmStyle.CASTLE -> 109      // 128 langkah ≈ 14.0 saat
+                    MarioBgmStyle.GALAXY -> 114      // 128 langkah ≈ 14.6 saat
                 }
                 val stepSamples = (sampleRate * stepMs) / 1000
                 val minBuf = AudioTrack.getMinBufferSize(
@@ -247,8 +247,8 @@ class ChessSoundEngine(private val context: Context) {
                     var leadPhase = 0.0
                     var bassPhase = 0.0
                     val bgmGain = 0.24
+                    val dutyCycle = if (style == MarioBgmStyle.GALAXY) 0.50 else 0.25
 
-                    // Main SATU pusingan penuh sahaja tanpa loop
                     for (stepIdx in 0 until totalSteps) {
                         if (!isActive || !bgmRunning) break
 
@@ -271,7 +271,7 @@ class ChessSoundEngine(private val context: Context) {
                             if (leadFreq > 0.0) {
                                 leadPhase += leadInc
                                 if (leadPhase >= 1.0) leadPhase -= 1.0
-                                val pulse = if (leadPhase < 0.25) 1.0 else -1.0
+                                val pulse = if (leadPhase < dutyCycle) 1.0 else -1.0
                                 mix += pulse * 0.62 * env
                             } else {
                                 leadPhase = 0.0
@@ -387,7 +387,7 @@ class ChessSoundEngine(private val context: Context) {
                 lead to bass
             }
 
-            // Tema Gua, Lautan & Angkasa (96 langkah ≈ 13.6 saat)
+            // Tema Gua, Lautan, Kilang & Paya (96 langkah ≈ 13.6 saat)
             MarioBgmStyle.UNDERGROUND -> {
                 val lead = intArrayOf(
                     60, 72, 57, 69, 58, 70, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
@@ -408,31 +408,61 @@ class ChessSoundEngine(private val context: Context) {
                 lead to bass
             }
 
-            // Tema Kubu Lava, Istana Akhir & Kubu Naga (128 langkah ≈ 14.0 saat)
+            // Tema Kubu Lava, Istana Akhir, Kubu Naga & Menara Ribut (128 langkah ≈ 14.0 saat)
             MarioBgmStyle.CASTLE -> {
                 val lead = intArrayOf(
-                    // Bahagian 1: Motif kromatik tegang
                     62, 61, 62, 60, 62, 61, 62, 60, 62, 61, 62, 64, 65, 64, 62, 61,
                     63, 62, 63, 61, 63, 62, 63, 61, 63, 62, 63, 65, 66, 65, 63, 62,
                     67, 66, 67, 65, 67, 66, 67, 65, 67, 66, 67, 69, 70, 69, 67, 66,
                     69, 68, 69, 67, 69, 68, 69, 67, 74, 0, 73, 0, 72, 0, 69, 0,
-                    // Bahagian 2: Klimaks tinggi & penutup dramatik
                     74, 73, 74, 72, 74, 73, 74, 72, 74, 75, 74, 72, 70, 69, 67, 65,
                     70, 69, 70, 68, 70, 69, 70, 68, 70, 72, 70, 69, 67, 65, 64, 62,
                     72, 71, 72, 70, 72, 71, 72, 70, 72, 74, 75, 74, 72, 70, 69, 67,
                     69, 0, 70, 0, 73, 0, 74, 0, 74, 73, 72, 70, 69, 0, 62, 0
                 )
                 val bass = intArrayOf(
-                    // Bes Bahagian 1
                     50, 0, 45, 0, 50, 0, 45, 0, 50, 0, 45, 0, 53, 0, 52, 0,
                     51, 0, 46, 0, 51, 0, 46, 0, 51, 0, 46, 0, 54, 0, 53, 0,
                     55, 0, 50, 0, 55, 0, 50, 0, 55, 0, 50, 0, 58, 0, 57, 0,
                     57, 0, 52, 0, 57, 0, 52, 0, 50, 0, 49, 0, 48, 0, 45, 0,
-                    // Bes Bahagian 2
                     50, 0, 57, 0, 50, 0, 57, 0, 50, 0, 58, 0, 57, 0, 53, 0,
                     46, 0, 53, 0, 46, 0, 53, 0, 46, 0, 55, 0, 53, 0, 50, 0,
                     48, 0, 55, 0, 48, 0, 55, 0, 48, 0, 57, 0, 55, 0, 52, 0,
                     45, 0, 46, 0, 49, 0, 50, 0, 50, 0, 45, 0, 45, 0, 38, 0
+                )
+                lead to bass
+            }
+
+            // MELODI BARU: Tema Kosmik / Siber / Galaksi (128 langkah ≈ 14.6 saat)
+            // Nada A Minor Epik dengan arpeggio bintang & klimaks heroik
+            MarioBgmStyle.GALAXY -> {
+                val lead = intArrayOf(
+                    // Intro arpeggio kosmik berkilau
+                    69, 72, 76, 81, 0, 79, 76, 0, 74, 72, 74, 76, 0, 72, 69, 0,
+                    69, 72, 76, 81, 0, 83, 84, 0, 83, 79, 76, 79, 0, 76, 0, 0,
+                    // Frasa A: Melodi heroik angkasa
+                    81, 0, 79, 76, 72, 0, 74, 76, 77, 0, 76, 74, 72, 0, 0, 0,
+                    79, 0, 77, 74, 71, 0, 72, 74, 76, 0, 79, 81, 76, 0, 0, 0,
+                    // Frasa B: Lonjakan bintang tinggi
+                    84, 0, 83, 81, 79, 0, 76, 79, 81, 0, 83, 84, 88, 0, 0, 0,
+                    86, 0, 84, 83, 81, 0, 79, 76, 79, 0, 77, 76, 74, 0, 71, 0,
+                    // Frasa C: Klimaks & resolusi galaksi
+                    81, 76, 72, 76, 81, 0, 83, 0, 84, 79, 76, 79, 84, 0, 86, 0,
+                    88, 0, 86, 84, 83, 0, 81, 79, 81, 0, 0, 0, 0, 0, 0, 0
+                )
+                val bass = intArrayOf(
+                    // Bes Intro
+                    45, 52, 57, 52, 45, 52, 57, 52, 43, 50, 55, 50, 43, 50, 55, 50,
+                    41, 48, 53, 48, 41, 48, 53, 48, 40, 47, 52, 47, 40, 47, 52, 0,
+                    // Bes Frasa A
+                    45, 0, 57, 0, 45, 0, 52, 0, 41, 0, 53, 0, 41, 0, 48, 0,
+                    43, 0, 55, 0, 43, 0, 50, 0, 40, 0, 52, 0, 40, 47, 52, 0,
+                    // Bes Frasa B
+                    48, 0, 55, 0, 48, 0, 55, 0, 45, 0, 52, 0, 45, 0, 57, 0,
+                    50, 0, 57, 0, 50, 0, 53, 0, 43, 0, 50, 0, 43, 47, 55, 0,
+                    // Bes Frasa C: Arpeggio klimaks
+                    41, 48, 53, 48, 41, 48, 53, 48, 48, 55, 60, 55, 48, 55, 60, 55,
+                    40, 47, 52, 47, 43, 50, 55, 50, 45, 0, 52, 0, 45, 0, 0, 0
                 )
                 lead to bass
             }
