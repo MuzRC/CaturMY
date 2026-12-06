@@ -22,7 +22,8 @@ enum class MarioBgmStyle {
     OVERWORLD,
     UNDERGROUND,
     CASTLE,
-    GALAXY
+    GALAXY,
+    BOSS_FINALE
 }
 
 enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
@@ -43,7 +44,16 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     ACID_SWAMP(MarioBgmStyle.UNDERGROUND),
     THUNDER_TOWER(MarioBgmStyle.CASTLE),
     SAKURA_GARDEN(MarioBgmStyle.OVERWORLD),
-    GALAXY_CORE(MarioBgmStyle.GALAXY)
+    GALAXY_CORE(MarioBgmStyle.GALAXY),
+    BAMBOO_VALLEY(MarioBgmStyle.OVERWORLD),
+    GOLDEN_TEMPLE(MarioBgmStyle.UNDERGROUND),
+    CANDY_VILLAGE(MarioBgmStyle.OVERWORLD),
+    GHOST_SHIP(MarioBgmStyle.UNDERGROUND),
+    VOLCANO_PEAK(MarioBgmStyle.BOSS_FINALE),
+    DIAMOND_ICE_CAVE(MarioBgmStyle.UNDERGROUND),
+    TIME_ZERO_ZONE(MarioBgmStyle.GALAXY),
+    GOLDEN_SKY_BRIDGE(MarioBgmStyle.BOSS_FINALE),
+    SHADOW_THRONE(MarioBgmStyle.BOSS_FINALE)
 }
 
 data class MarioLevelPhysics(
@@ -70,7 +80,7 @@ enum class TileType {
 }
 
 data class MarioLevelDef(
-    val index: Int, // 0..17 (World 1-1 hingga 1-9, 2-1 hingga 2-9)
+    val index: Int, // 0..26 (World 1-1..1-9, 2-1..2-9, 3-1..3-9)
     val code: String,
     val title: String,
     val subtitle: String,

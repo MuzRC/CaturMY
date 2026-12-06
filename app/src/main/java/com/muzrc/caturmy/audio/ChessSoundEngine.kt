@@ -182,7 +182,7 @@ class ChessSoundEngine(private val context: Context) {
     }
 
     // =========================================================================
-    // PENJANA TEMA 8-BIT SUPER MARIO (4 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
+    // PENJANA TEMA 8-BIT SUPER MARIO (5 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
     // =========================================================================
     fun startMarioBgm(style: MarioBgmStyle, enabled: Boolean = true) {
         if (!enabled) {
@@ -200,6 +200,7 @@ class ChessSoundEngine(private val context: Context) {
                     MarioBgmStyle.UNDERGROUND -> 142 // 96 langkah  ≈ 13.6 saat
                     MarioBgmStyle.CASTLE -> 109      // 128 langkah ≈ 14.0 saat
                     MarioBgmStyle.GALAXY -> 114      // 128 langkah ≈ 14.6 saat
+                    MarioBgmStyle.BOSS_FINALE -> 105 // 144 langkah ≈ 15.1 saat
                 }
                 val stepSamples = (sampleRate * stepMs) / 1000
                 val minBuf = AudioTrack.getMinBufferSize(
@@ -247,7 +248,11 @@ class ChessSoundEngine(private val context: Context) {
                     var leadPhase = 0.0
                     var bassPhase = 0.0
                     val bgmGain = 0.24
-                    val dutyCycle = if (style == MarioBgmStyle.GALAXY) 0.50 else 0.25
+                    val dutyCycle = when (style) {
+                        MarioBgmStyle.GALAXY -> 0.50
+                        MarioBgmStyle.BOSS_FINALE -> 0.125
+                        else -> 0.25
+                    }
 
                     for (stepIdx in 0 until totalSteps) {
                         if (!isActive || !bgmRunning) break
@@ -463,6 +468,44 @@ class ChessSoundEngine(private val context: Context) {
                     // Bes Frasa C: Arpeggio klimaks
                     41, 48, 53, 48, 41, 48, 53, 48, 48, 55, 60, 55, 48, 55, 60, 55,
                     40, 47, 52, 47, 43, 50, 55, 50, 45, 0, 52, 0, 45, 0, 0, 0
+                )
+                lead to bass
+            }
+
+            // MELODI BARU: Tema Bos Akhir Dramatik (144 langkah ≈ 15.1 saat)
+            // Nada E Minor Harmonik garang & rancak khas Puncak Gunung Berapi, Kayangan & Maharaja Bayang
+            MarioBgmStyle.BOSS_FINALE -> {
+                val lead = intArrayOf(
+                    // Intro amaran bos (E5 - F5 - E5 - D#5 - E5 - G5 - B5)
+                    76, 0, 77, 76, 75, 0, 76, 0, 79, 0, 78, 76, 75, 0, 71, 0,
+                    76, 0, 77, 76, 79, 0, 81, 0, 83, 0, 81, 79, 78, 0, 0, 0,
+                    // Frasa A: Serangan pantas minor garang
+                    88, 88, 0, 86, 84, 83, 81, 0, 79, 78, 79, 83, 76, 0, 0, 0,
+                    84, 84, 0, 83, 81, 79, 78, 0, 79, 81, 83, 86, 83, 0, 75, 0,
+                    // Frasa B: Arpeggio kilat menaik (C -> D -> E -> B7)
+                    72, 76, 79, 84, 0, 83, 79, 76, 74, 78, 81, 86, 0, 84, 81, 78,
+                    76, 79, 83, 88, 0, 86, 83, 79, 87, 83, 78, 83, 87, 0, 0, 0,
+                    // Frasa C: Pertarungan kemuncak oktaf tinggi
+                    88, 0, 87, 88, 91, 0, 88, 0, 86, 0, 84, 83, 81, 0, 79, 0,
+                    81, 83, 84, 86, 88, 0, 87, 0, 88, 0, 91, 0, 95, 0, 0, 0,
+                    // Penutup kemenangan / amaran gema akhir
+                    88, 83, 79, 76, 88, 0, 87, 0, 88, 0, 0, 0, 0, 0, 0, 0
+                )
+                val bass = intArrayOf(
+                    // Bes Intro berentak garang
+                    40, 40, 52, 40, 47, 40, 52, 40, 40, 40, 52, 40, 47, 0, 39, 0,
+                    40, 40, 52, 40, 43, 40, 45, 40, 47, 47, 51, 47, 47, 0, 35, 0,
+                    // Bes Frasa A
+                    40, 52, 40, 52, 43, 55, 43, 55, 45, 57, 45, 57, 40, 47, 52, 0,
+                    48, 60, 48, 60, 45, 57, 45, 57, 47, 54, 59, 54, 47, 0, 39, 0,
+                    // Bes Frasa B
+                    48, 48, 55, 48, 48, 48, 55, 48, 50, 50, 57, 50, 50, 50, 57, 50,
+                    52, 52, 59, 52, 52, 52, 59, 52, 47, 51, 54, 59, 47, 0, 39, 0,
+                    // Bes Frasa C (Ostinato pantas)
+                    40, 47, 52, 47, 40, 47, 52, 47, 43, 50, 55, 50, 45, 52, 57, 52,
+                    48, 55, 60, 55, 47, 54, 59, 54, 40, 47, 52, 55, 59, 0, 47, 0,
+                    // Bes Penutup
+                    40, 47, 52, 47, 40, 0, 47, 0, 40, 0, 0, 0, 40, 0, 0, 0
                 )
                 lead to bass
             }
