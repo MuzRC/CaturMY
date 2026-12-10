@@ -6,6 +6,8 @@ import com.muzrc.caturmy.mario.MarioLevelDef
 import com.muzrc.caturmy.mario.MarioLevelPhysics
 import com.muzrc.caturmy.mario.MarioLevelTheme
 import com.muzrc.caturmy.mario.MarioParticle
+import com.muzrc.caturmy.mario.worlds.world1.World1Pack
+import com.muzrc.caturmy.mario.worlds.world2.World2Pack
 
 /**
  * Kontrak piawai bagi setiap folder World (world1, world2, ..., world6+).
@@ -67,10 +69,13 @@ internal interface MarioWorldPack {
 
 /**
  * Pendaftaran berpusat untuk semua folder World.
- * Akan diisi berperingkat pada Fasa 2 dan Fasa 3.
+ * Fasa 2: World 1 & World 2 aktif melalui pek folder masing-masing.
  */
 internal object MarioWorldRegistry {
-    val packs: List<MarioWorldPack> = emptyList()
+    val packs: List<MarioWorldPack> = listOf(
+        World1Pack,
+        World2Pack
+    )
 
     private val byTheme: Map<MarioLevelTheme, MarioWorldPack> by lazy {
         buildMap {

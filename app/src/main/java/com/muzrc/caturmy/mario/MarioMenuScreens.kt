@@ -1,5 +1,7 @@
 package com.muzrc.caturmy.mario
 
+import com.muzrc.caturmy.mario.worlds.MarioWorldRegistry
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -788,25 +790,7 @@ internal fun MarioSelectLevelScreen(
 }
 
 internal fun levelThemeAccent(theme: MarioLevelTheme): Color {
-    return when (theme) {
-        MarioLevelTheme.OVERWORLD -> MarioGreen
-        MarioLevelTheme.UNDERGROUND -> Color(0xFF42A5F5)
-        MarioLevelTheme.LAVA_CASTLE -> Color(0xFFFF5722)
-        MarioLevelTheme.SKY_CLOUD -> Color(0xFF29B6F6)
-        MarioLevelTheme.DESERT_PYRAMID -> Color(0xFFFFB300)
-        MarioLevelTheme.SNOW_ICE -> Color(0xFF80DEEA)
-        MarioLevelTheme.CRYSTAL_CAVERN -> Color(0xFFCE93D8)
-        MarioLevelTheme.FINAL_FORTRESS -> Color(0xFFE53935)
-        MarioLevelTheme.JUNGLE_NIGHT -> Color(0xFF66BB6A)
-        MarioLevelTheme.DEEP_OCEAN -> Color(0xFF26C6DA)
-        MarioLevelTheme.SPACE_STATION -> Color(0xFF90CAF9)
-        MarioLevelTheme.DRAGON_FORTRESS -> Color(0xFFFF7043)
-        MarioLevelTheme.CYBER_CITY -> Color(0xFF00E5FF)
-        MarioLevelTheme.CLOCKWORK_FACTORY -> Color(0xFFD48B45)
-        MarioLevelTheme.ACID_SWAMP -> Color(0xFF76FF03)
-        MarioLevelTheme.THUNDER_TOWER -> Color(0xFF64B5F6)
-        MarioLevelTheme.SAKURA_GARDEN -> Color(0xFFFF80AB)
-        MarioLevelTheme.GALAXY_CORE -> Color(0xFFE040FB)
+    return MarioWorldRegistry.findPack(theme)?.themeAccent(theme) ?: when (theme) {
         MarioLevelTheme.BAMBOO_VALLEY -> Color(0xFF66BB6A)
         MarioLevelTheme.GOLDEN_TEMPLE -> Color(0xFFFFD54F)
         MarioLevelTheme.CANDY_VILLAGE -> Color(0xFFFF80AB)
@@ -834,6 +818,7 @@ internal fun levelThemeAccent(theme: MarioLevelTheme): Color {
         MarioLevelTheme.HOURGLASS_SANDSTORM -> Color(0xFFFFB74D)
         MarioLevelTheme.SOLAR_CORE_REACTOR -> Color(0xFFFF6D00)
         MarioLevelTheme.COSMIC_EMPEROR_PALACE -> Color(0xFFE040FB)
+        else -> MarioGreen
     }
 }
 

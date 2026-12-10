@@ -1,5 +1,7 @@
 package com.muzrc.caturmy.mario
 
+import com.muzrc.caturmy.mario.worlds.MarioWorldRegistry
+
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -240,22 +242,7 @@ internal fun DrawScope.drawFlagpoleAndCastle(
     drawPath(flagPath, MarioRed)
     drawPath(flagPath, MarioGold, style = Stroke(width = 2.5f))
 
-    val castleMain = when (theme) {
-        MarioLevelTheme.SKY_CLOUD -> Color(0xFFB0BEC5)
-        MarioLevelTheme.DESERT_PYRAMID -> Color(0xFFC98A3A)
-        MarioLevelTheme.SNOW_ICE -> Color(0xFF4FC3F7)
-        MarioLevelTheme.CRYSTAL_CAVERN -> Color(0xFF6A1B9A)
-        MarioLevelTheme.FINAL_FORTRESS -> Color(0xFF263238)
-        MarioLevelTheme.JUNGLE_NIGHT -> Color(0xFF2E7D32)
-        MarioLevelTheme.DEEP_OCEAN -> Color(0xFF00838F)
-        MarioLevelTheme.SPACE_STATION -> Color(0xFF546E7A)
-        MarioLevelTheme.DRAGON_FORTRESS -> Color(0xFF3E0B1E)
-        MarioLevelTheme.CYBER_CITY -> Color(0xFF1A237E)
-        MarioLevelTheme.CLOCKWORK_FACTORY -> Color(0xFF8D5524)
-        MarioLevelTheme.ACID_SWAMP -> Color(0xFF33691E)
-        MarioLevelTheme.THUNDER_TOWER -> Color(0xFF37474F)
-        MarioLevelTheme.SAKURA_GARDEN -> Color(0xFFAD1457)
-        MarioLevelTheme.GALAXY_CORE -> Color(0xFF4A148C)
+    val castleMain = MarioWorldRegistry.findPack(theme)?.castleColor(theme) ?: when (theme) {
         MarioLevelTheme.BAMBOO_VALLEY -> Color(0xFF2E7D32)
         MarioLevelTheme.GOLDEN_TEMPLE -> Color(0xFFC79100)
         MarioLevelTheme.CANDY_VILLAGE -> Color(0xFFEC407A)

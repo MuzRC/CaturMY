@@ -1,5 +1,7 @@
 package com.muzrc.caturmy.mario
 
+import com.muzrc.caturmy.mario.worlds.MarioWorldRegistry
+
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -795,7 +797,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                             y = p.y + p.height - 0.08f,
                             vx = -moveDir * 1.4f,
                             vy = -1.2f,
-                            colorArgb = if (cur.levelDef.theme == MarioLevelTheme.SNOW_ICE) 0xFFE1F5FE else 0xFFE0E0E0,
+                            colorArgb = MarioWorldRegistry.findPack(cur.levelDef.theme)?.skidDustColor(cur.levelDef.theme) ?: 0xFFE0E0E0,
                             size = 0.15f,
                             life = 0.25f,
                             maxLife = 0.25f
@@ -1297,217 +1299,11 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         cameraX: Float,
         out: MutableList<MarioParticle>
     ) {
+        MarioWorldRegistry.findPack(theme)?.let { pack ->
+            pack.spawnAmbientParticles(theme, phys, cameraX, out)
+            return
+        }
         when (theme) {
-            MarioLevelTheme.DESERT_PYRAMID -> {
-                if (Random.nextFloat() < 0.24f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + 18f,
-                            y = 2.5f + Random.nextFloat() * 8.5f,
-                            vx = phys.windAccel * 2.4f,
-                            vy = -0.3f,
-                            colorArgb = 0xAAFFE082,
-                            size = 0.13f,
-                            life = 0.75f,
-                            maxLife = 0.75f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.SNOW_ICE -> {
-                if (Random.nextFloat() < 0.22f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + Random.nextFloat() * 19f,
-                            y = 0.2f,
-                            vx = -0.9f,
-                            vy = 1.6f,
-                            colorArgb = 0xCCFFFFFF,
-                            size = 0.12f,
-                            life = 1.3f,
-                            maxLife = 1.3f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.JUNGLE_NIGHT -> {
-                if (Random.nextFloat() < 0.16f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + Random.nextFloat() * 18f,
-                            y = 3.5f + Random.nextFloat() * 7.5f,
-                            vx = Random.nextFloat() * 1.2f - 0.6f,
-                            vy = -0.5f - Random.nextFloat() * 0.6f,
-                            colorArgb = 0xDDCDDC39,
-                            size = 0.13f,
-                            life = 1.2f,
-                            maxLife = 1.2f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.DEEP_OCEAN -> {
-                if (Random.nextFloat() < 0.20f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + Random.nextFloat() * 18f,
-                            y = 12.2f,
-                            vx = Random.nextFloat() * 0.6f - 0.3f,
-                            vy = -2.2f - Random.nextFloat() * 1.2f,
-                            colorArgb = 0xB3B3E5FC,
-                            size = 0.15f,
-                            life = 1.6f,
-                            maxLife = 1.6f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.SPACE_STATION -> {
-                if (Random.nextFloat() < 0.18f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + 18.5f,
-                            y = 1.2f + Random.nextFloat() * 10.0f,
-                            vx = phys.windAccel * 2.2f,
-                            vy = 0f,
-                            colorArgb = 0xBB80DEEA,
-                            size = 0.11f,
-                            life = 0.9f,
-                            maxLife = 0.9f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.DRAGON_FORTRESS -> {
-                if (Random.nextFloat() < 0.22f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + Random.nextFloat() * 18f,
-                            y = 12.5f,
-                            vx = Random.nextFloat() * 1.4f - 0.7f,
-                            vy = -2.4f - Random.nextFloat() * 1.5f,
-                            colorArgb = if (Random.nextBoolean()) 0xDDFF6D00 else 0xDDFFD54F,
-                            size = 0.14f,
-                            life = 1.1f,
-                            maxLife = 1.1f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.CYBER_CITY -> {
-                // Jalur cahaya neon meluncur ke kanan ikut angin belakang
-                if (Random.nextFloat() < 0.22f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX - 0.5f,
-                            y = 1.8f + Random.nextFloat() * 9.2f,
-                            vx = 10.5f + Random.nextFloat() * 3.5f,
-                            vy = 0f,
-                            colorArgb = if (Random.nextBoolean()) 0xCC00E5FF else 0xCCFF4081,
-                            size = 0.12f,
-                            life = 0.85f,
-                            maxLife = 0.85f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.CLOCKWORK_FACTORY -> {
-                // Kepulan wap panas naik dari kilang gear
-                if (Random.nextFloat() < 0.18f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + Random.nextFloat() * 18f,
-                            y = 11.8f,
-                            vx = Random.nextFloat() * 0.8f - 0.4f,
-                            vy = -1.8f - Random.nextFloat() * 1.0f,
-                            colorArgb = 0x88CFD8DC,
-                            size = 0.19f,
-                            life = 1.15f,
-                            maxLife = 1.15f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.ACID_SWAMP -> {
-                // Gelembung toksik hijau naik dari tasik asid
-                if (Random.nextFloat() < 0.20f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + Random.nextFloat() * 18f,
-                            y = 12.6f,
-                            vx = Random.nextFloat() * 0.6f - 0.3f,
-                            vy = -1.9f - Random.nextFloat() * 1.1f,
-                            colorArgb = 0xCC76FF03,
-                            size = 0.15f,
-                            life = 1.2f,
-                            maxLife = 1.2f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.THUNDER_TOWER -> {
-                // Hujan ribut turun serong mengikut angin taufan
-                if (Random.nextFloat() < 0.42f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + 2f + Random.nextFloat() * 18f,
-                            y = 0.2f,
-                            vx = -8.2f,
-                            vy = 11.5f,
-                            colorArgb = 0x9990CAF9,
-                            size = 0.10f,
-                            life = 0.85f,
-                            maxLife = 0.85f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.SAKURA_GARDEN -> {
-                // Kelopak bunga sakura melayang lembut ke kanan
-                if (Random.nextFloat() < 0.24f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX - 0.5f + Random.nextFloat() * 16f,
-                            y = 0.3f,
-                            vx = 2.6f + Random.nextFloat() * 1.4f,
-                            vy = 1.3f + Random.nextFloat() * 0.7f,
-                            colorArgb = if (Random.nextBoolean()) 0xDDFF80AB else 0xDDF8BBD0,
-                            size = 0.14f,
-                            life = 1.6f,
-                            maxLife = 1.6f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
-            MarioLevelTheme.GALAXY_CORE -> {
-                // Debu bintang emas & nebula ungu berlegar
-                if (Random.nextFloat() < 0.26f) {
-                    out.add(
-                        MarioParticle(
-                            x = cameraX + Random.nextFloat() * 18f,
-                            y = 1.0f + Random.nextFloat() * 11.0f,
-                            vx = Random.nextFloat() * 2.2f - 1.1f,
-                            vy = Random.nextFloat() * 1.6f - 0.8f,
-                            colorArgb = if (Random.nextBoolean()) 0xDDFFD54F else 0xDDEA80FC,
-                            size = 0.13f,
-                            life = 1.0f,
-                            maxLife = 1.0f,
-                            noGravity = true
-                        )
-                    )
-                }
-            }
             MarioLevelTheme.BAMBOO_VALLEY -> {
                 // Daun buluh zamrud melayang ditiup angin pagi
                 if (Random.nextFloat() < 0.20f) {
@@ -2060,25 +1856,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun spawnBrickShards(x: Float, y: Float, theme: MarioLevelTheme, out: MutableList<MarioParticle>) {
-        val color = when (theme) {
-            MarioLevelTheme.OVERWORLD -> 0xFFD86C34
-            MarioLevelTheme.UNDERGROUND -> 0xFF5C85D6
-            MarioLevelTheme.LAVA_CASTLE -> 0xFF78909C
-            MarioLevelTheme.SKY_CLOUD -> 0xFFE3F2FD
-            MarioLevelTheme.DESERT_PYRAMID -> 0xFFE6B566
-            MarioLevelTheme.SNOW_ICE -> 0xFF81D4FA
-            MarioLevelTheme.CRYSTAL_CAVERN -> 0xFFAB47BC
-            MarioLevelTheme.FINAL_FORTRESS -> 0xFF455A64
-            MarioLevelTheme.JUNGLE_NIGHT -> 0xFF43A047
-            MarioLevelTheme.DEEP_OCEAN -> 0xFF26C6DA
-            MarioLevelTheme.SPACE_STATION -> 0xFF90A4AE
-            MarioLevelTheme.DRAGON_FORTRESS -> 0xFF8D1C1C
-            MarioLevelTheme.CYBER_CITY -> 0xFF00E5FF
-            MarioLevelTheme.CLOCKWORK_FACTORY -> 0xFFB87333
-            MarioLevelTheme.ACID_SWAMP -> 0xFF558B2F
-            MarioLevelTheme.THUNDER_TOWER -> 0xFF546E7A
-            MarioLevelTheme.SAKURA_GARDEN -> 0xFFF48FB1
-            MarioLevelTheme.GALAXY_CORE -> 0xFFAB47BC
+        val color = MarioWorldRegistry.findPack(theme)?.brickShardColor(theme) ?: when (theme) {
             MarioLevelTheme.BAMBOO_VALLEY -> 0xFF66BB6A
             MarioLevelTheme.GOLDEN_TEMPLE -> 0xFFFFCA28
             MarioLevelTheme.CANDY_VILLAGE -> 0xFFFF80AB
@@ -2106,6 +1884,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             MarioLevelTheme.HOURGLASS_SANDSTORM -> 0xFFFFB74D
             MarioLevelTheme.SOLAR_CORE_REACTOR -> 0xFFFF6D00
             MarioLevelTheme.COSMIC_EMPEROR_PALACE -> 0xFFFFD54F
+            else -> 0xFFD86C34
         }
         val dirs = listOf(-3.2f to -9.5f, 3.2f to -9.5f, -2.1f to -6.5f, 2.1f to -6.5f)
         for ((vx, vy) in dirs) {
