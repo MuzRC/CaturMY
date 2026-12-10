@@ -25,7 +25,7 @@ internal object World3Pack : MarioWorldPack {
     )
 
     override val settingsSummary: String =
-        "World 3 (3-1..3-9): Buluh (3-1), Beban Kuil (3-2), Karamel (3-3), Kapal Hantu (3-4), Gunung Berapi 230s (3-5), Ais Cermin (3-6), Sifar Masa (3-7), Kayangan (3-8), Maharaja Bayang 190s (3-9)"
+        "World 3 (3-1..3-9 • ~2m • 1 CP): Lembah Buluh (3-1), Kapal Hantu (3-4), Mini Bos Raksasa Magma 12HP (3-5), Zon Sifar (3-7), Big Bos Maharaja Bayang 16HP (3-9)"
 
     override fun buildLevels(): List<MarioLevelDef> = World3Levels.buildLevels()
 
@@ -72,4 +72,5 @@ internal object World3Pack : MarioWorldPack {
     ) = spawnWorld3AmbientParticles(theme, phys, cameraX, out)
 
     override fun brickShardColor(theme: MarioLevelTheme): Long = world3BrickShardColor(theme)
+    override fun skidDustColor(theme: MarioLevelTheme): Long = world3SkidDustColor(theme)
 }
