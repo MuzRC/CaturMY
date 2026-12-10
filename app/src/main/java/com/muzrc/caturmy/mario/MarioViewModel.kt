@@ -33,6 +33,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         private const val ENEMY_WALK_SPEED = 2.2f
         private const val SHELL_SLIDE_SPEED = 11.2f
         private const val FIREBALL_SPEED = 13.0f
+        private const val SCORE_PER_EXTRA_LIFE = 10_000
     }
 
     private val prefs = AppPreferences(application)
@@ -657,11 +658,14 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         var lives = cur.lives
         var p = cur.player
 
-        fun addCoins(n: Int) {
-            coinCount += n
-            if (coinCount >= 100) {
-                coinCount -= 100
-                if (!cur.isDevSandbox) lives += 1
+        fun addScore(delta: Int) {
+            if (delta <= 0) return
+            val prevMilestone = score / SCORE_PER_EXTRA_LIFE
+            score += delta
+            val nextMilestone = score / SCORE_PER_EXTRA_LIFE
+            val extraLives = nextMilestone - prevMilestone
+            if (extraLives > 0) {
+                if (!cur.isDevSandbox) lives += extraLives
                 soundEngine.playMario1Up(sfx, vib)
                 newParticles.add(
                     MarioParticle(
@@ -673,10 +677,14 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         size = 0.25f,
                         life = 1.1f,
                         maxLife = 1.1f,
-                        textPopup = "1-UP!"
+                        textPopup = if (extraLives == 1) "1-UP!" else "+$extraLives NYAWA!"
                     )
                 )
             }
+        }
+
+        fun addCoins(n: Int) {
+            coinCount += n
         }
 
         // 1. Jika Mario sedang animasi mati
@@ -1026,7 +1034,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 when (hitTile) {
                     TileType.QUESTION_COIN -> {
                         setTile(topRow, targetCol, TileType.USED_BLOCK)
-                        score += 200
+                        addScore(200)
                         addCoins(1)
                         soundEngine.playMarioCoin(sfx, vib)
                         newParticles.add(
@@ -1061,7 +1069,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     TileType.BRICK -> {
                         if (p.power != MarioPower.SMALL) {
                             setTile(topRow, targetCol, TileType.EMPTY)
-                            score += 50
+                            addScore(50)
                             soundEngine.playMarioBrickBreak(sfx, vib)
                             spawnBrickShards(targetCol + 0.5f, topRow + 0.5f, cur.levelDef.theme, newParticles)
                         } else {
@@ -1120,7 +1128,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     p.x + p.width > coin.col + 0.18f && p.x < coin.col + 0.82f &&
                     p.y + p.height > coin.row + 0.18f && p.y < coin.row + 0.82f
                 ) {
-                    score += 100
+                    addScore(100)
                     addCoins(1)
                     soundEngine.playMarioCoin(sfx, vib)
                     newParticles.add(
@@ -1172,7 +1180,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val touchesPlayer = p.x + p.width > itm.x && p.x < itm.x + 0.82f &&
                 p.y + p.height > itm.y && p.y < itm.y + 0.85f
             if (touchesPlayer && itm.emergeProgress >= 0.55f) {
-                score += 1000
+                addScore(1000)
                 soundEngine.playMarioPowerUp(sfx, vib)
                 val oldH = p.height
                 val nextPower = when (itm.kind) {
@@ -1233,7 +1241,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 if (fx + 0.4f > e.x && fx < e.x + 0.85f && fy + 0.4f > e.y && fy < e.y + 0.95f) {
                     enemies[i] = e.copy(alive = false)
                     anyEnemyDied = true
-                    score += 200
+                    addScore(200)
                     soundEngine.playMarioStomp(sfx, vib)
                     spawnFireSpark(e.x + 0.4f, e.y + 0.4f, newParticles)
                     newParticles.add(
@@ -1250,7 +1258,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             ) {
                 val fbHit = MarioBossEngine.applyFireballHit(curB, newParticles)
                 bossState = fbHit.boss
-                score += fbHit.scoreDelta
+                addScore(fbHit.scoreDelta)
                 when {
                     fbHit.defeatedNow -> {
                         soundEngine.playMarioBossDefeat(sfx, vib)
@@ -1327,7 +1335,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     if (ex + eW > other.x && ex < other.x + 0.82f && abs(ey - other.y) < 0.9f) {
                         enemies[j] = other.copy(alive = false)
                         anyEnemyDied = true
-                        score += 200
+                        addScore(200)
                         soundEngine.playMarioStomp(sfx, vib)
                         spawnFireSpark(other.x + 0.4f, other.y + 0.4f, newParticles)
                     }
@@ -1343,20 +1351,20 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 if (e.state == EnemyState.SHELL_IDLE) {
                     val kickDir = if (p.x + p.width / 2f < e.x + eW / 2f) 1f else -1f
                     e = e.copy(state = EnemyState.SHELL_SLIDING, vx = kickDir * SHELL_SLIDE_SPEED, x = e.x + kickDir * 0.25f)
-                    score += 100
+                    addScore(100)
                     soundEngine.playMarioStomp(sfx, vib)
                 } else if (stomping) {
                     p = p.copy(vy = -9.6f)
                     soundEngine.playMarioStomp(sfx, vib)
                     if (e.kind == EnemyKind.GOOMBA) {
                         e = e.copy(state = EnemyState.SQUASHED, vx = 0f, stateTimer = 0.42f)
-                        score += 100
+                        addScore(100)
                         newParticles.add(
                             MarioParticle(e.x + 0.4f, e.y, 0f, -2.5f, 0xFFFFFFFF, 0.20f, 0.50f, 0.50f, textPopup = "+100")
                         )
                     } else {
                         e = e.copy(state = EnemyState.SHELL_IDLE, vx = 0f, y = e.y + 0.24f)
-                        score += 100
+                        addScore(100)
                         newParticles.add(
                             MarioParticle(e.x + 0.4f, e.y, 0f, -2.5f, 0xFF69F0AE, 0.20f, 0.50f, 0.50f, textPopup = "+100")
                         )
@@ -1402,7 +1410,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             bossState = bRes.boss
             bossProjectiles = bRes.projectiles
             p = bRes.player
-            score += bRes.scoreDelta
+            addScore(bRes.scoreDelta)
             if (bRes.banner != null) {
                 bossBanner = bRes.banner
                 bossBannerTimer = bRes.bannerTimer
@@ -1427,7 +1435,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 val cpCol = cpCols[idx]
                 if ((activeCp == null || cpCol > activeCp) && p.x + p.width >= cpCol + 0.2f) {
                     activeCp = cpCol
-                    score += 500
+                    addScore(500)
                     soundEngine.playMarioCheckpoint(sfx, vib)
                     cpBanner = "CHECKPOINT ${idx + 1}/${cpCols.size} AKTIF!"
                     cpBannerTimer = 1.8f
@@ -1470,7 +1478,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             stopBgm()
             val heightRatio = ((MarioLevels.ROWS - 3 - p.y) / 8f).coerceIn(0.15f, 1.0f)
             val flagBonus = (heightRatio * 2000).toInt()
-            score += flagBonus
+            addScore(flagBonus)
             soundEngine.playMarioStageClear(sfx, vib)
 
             val nextLevelIdx = cur.currentLevelIndex + 1
