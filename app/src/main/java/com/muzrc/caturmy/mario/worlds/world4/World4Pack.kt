@@ -25,7 +25,7 @@ internal object World4Pack : MarioWorldPack {
     )
 
     override val settingsSummary: String =
-        "World 4 (4-1..4-9 • Medium): Cendawan Neon (4-1), Fosil Dino (4-2), Kereta Api Awan 230s (4-3), Atlantis (4-4), Makmal Tesla 220s (4-5), Origami (4-6), Pustaka Sihir 210s (4-7), Armada Udara 200s (4-8), Kubu Omega 180s (4-9)"
+        "World 4 (4-1..4-9 • ~3m • 2 CP): Taman Cendawan (4-1), Rel Awan (4-3), Mini Bos Teras Tesla 14HP (4-5), Armada Udara (4-8), Big Bos Jeneral Omega 18HP (4-9)"
 
     override fun buildLevels(): List<MarioLevelDef> = World4Levels.buildLevels()
 
@@ -72,4 +72,5 @@ internal object World4Pack : MarioWorldPack {
     ) = spawnWorld4AmbientParticles(theme, phys, cameraX, out)
 
     override fun brickShardColor(theme: MarioLevelTheme): Long = world4BrickShardColor(theme)
+    override fun skidDustColor(theme: MarioLevelTheme): Long = world4SkidDustColor(theme)
 }
