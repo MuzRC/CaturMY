@@ -11,6 +11,7 @@ import com.muzrc.caturmy.mario.worlds.world6.w6_1.Stage6_1Module
 import com.muzrc.caturmy.mario.worlds.world6.w6_2.Stage6_2Module
 import com.muzrc.caturmy.mario.worlds.world6.w6_3.Stage6_3Module
 import com.muzrc.caturmy.mario.worlds.world6.w6_4.Stage6_4Module
+import com.muzrc.caturmy.mario.worlds.world6.w6_5.Stage6_5Module
 
 /**
  * Pek utama World 6 (Edisi Maraton 5 Minit).
@@ -22,7 +23,8 @@ internal object World6Pack : MarioWorldPack {
         Stage6_1Module,
         Stage6_2Module,
         Stage6_3Module,
-        Stage6_4Module
+        Stage6_4Module,
+        Stage6_5Module
     )
 
     private val byTheme: Map<MarioLevelTheme, World6StageModule> by lazy {

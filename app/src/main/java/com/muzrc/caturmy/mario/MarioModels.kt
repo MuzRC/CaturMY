@@ -102,7 +102,8 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     EMERALD_WATERFALL(MarioBgmStyle.OVERWORLD),
     STAINED_GLASS_CITY(MarioBgmStyle.UNDERGROUND),
     SUNSET_WINDMILL(MarioBgmStyle.OVERWORLD),
-    GOLDEN_HIVE_CAVE(MarioBgmStyle.UNDERGROUND)
+    GOLDEN_HIVE_CAVE(MarioBgmStyle.UNDERGROUND),
+    ABYSS_SUBMARINE(MarioBgmStyle.MARATHON_BOSS)
 }
 
 data class MarioLevelPhysics(
