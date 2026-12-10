@@ -1,10 +1,10 @@
 {
-  "versionCode": 54,
-  "versionName": "1.0.54",
-  "latestVersion": "1.0.54",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.54/CaturMY-v1.0.54-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.54/CaturMY-v1.0.54-signed.apk",
+  "versionCode": 56,
+  "versionName": "1.0.56",
+  "latestVersion": "1.0.56",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.56/CaturMY-v1.0.56-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.56/CaturMY-v1.0.56-signed.apk",
   "size": 1632952,
-  "releaseNotes": "- level 45",
-  "updatedAt": "2026-12-06"
+  "releaseNotes": "- Refactor Mario Fasa 1: pecah Builder, WorldPack, MenuScreens & SpritesRenderer",
+  "updatedAt": "2026-12-10"
 }
