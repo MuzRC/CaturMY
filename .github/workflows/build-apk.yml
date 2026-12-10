@@ -1,12 +1,6 @@
 name: Build CaturMY Release APK
 
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - 'version.json'
-      - 'release_notes.md'
-      - 'README.md'
   workflow_dispatch:
 
 permissions:
