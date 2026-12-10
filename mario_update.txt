@@ -1,18 +1,20 @@
 ================================================================================
 CATURMY - REKOD KEMAJUAN & SPESIFIKASI TEKNIKAL SUPER MARIO (mario_update.txt)
-Tarikh Kemas Kini: 10 Disember 2026 (Selepas Fasa 3 World 6 - Mini Bos 6-5)
+Tarikh Kemas Kini: 10 Disember 2026 (Selepas Fasa 4 World 6 - Tahap 6-6..6-8)
 Repo: MuzRC/CaturMY (Android Kotlin + Jetpack Compose, 100% Offline, Tanpa Iklan)
 ================================================================================
 
 1. RINGKASAN STATUS TERKINI
 ---------------------------
-- Jumlah tahap aktif sekarang: 50 tahap (World 1-1 hingga 5-9 + World 6-1 hingga 6-5).
+- Jumlah tahap aktif sekarang: 53 tahap (World 1-1 hingga 5-9 + World 6-1 hingga 6-8).
 - Struktur kod Mario sudah selesai di-refactor 100% secara modular mengikut folder World.
 - Enjin Checkpoint, Optimasi 60 FPS (peta panjang), Enjin Bos Sebenar, dan Melodi BGM ke-8
   (MARATHON_BOSS) sudah dipasang lengkap (Fasa 1).
-- World 6-2, 6-3, dan 6-4 (maraton 5 minit ~1,260 kolum, 4 Checkpoint) sudah siap (Fasa 2).
-- World 6-5: Kapal Selam Jurang Dalam lengkap dengan MINI BOS PERTAMA (Nautilus Besi,
-  16 HP asas) & BGM ke-8 sudah siap ditambah dalam subfolder w6_5/ (Fasa 3).
+- World 6-2, 6-3, dan 6-4 siap (Fasa 2).
+- World 6-5: Kapal Selam Jurang Dalam lengkap dengan MINI BOS Nautilus Besi (16 HP) siap (Fasa 3).
+- World 6-6, 6-7, dan 6-8 (maraton 5 minit ~1,260 kolum, 4 Checkpoint setiap tahap) siap
+  ditambah dalam subfolder w6_6/, w6_7/, dan w6_8/ (Fasa 4).
+- Tinggal 1 fasa akhir untuk World 6: Fasa 5 (World 6-9 — BIG BOS 24 HP).
 - Prinsip kerja ZIP berfasa: setiap ZIP fasa baharu HANYA mengandungi fail baharu atau fail
   yang benar-benar dikemas kini (jangan masukkan semula fail fasa lama yang tidak berubah).
 
@@ -25,7 +27,7 @@ data/
   AppPreferences.kt          -> Simpanan offline dinamik 100% ikut MarioLevels.TOTAL_LEVELS (tiada had hardcode)
 
 mario/
-  MarioModels.kt             -> Semua enum & data class (Theme [50 tema], BGM [8 gaya], Difficulty, Physics, Boss, UiState)
+  MarioModels.kt             -> Semua enum & data class (Theme [53 tema], BGM [8 gaya], Difficulty, Physics, Boss, UiState)
   MarioLevels.kt             -> Hub dinamik (~1 KB); bina allLevels & TOTAL_LEVELS dari MarioWorldRegistry.packs
   MarioLevelBuilder.kt       -> Fungsi bina grid kongsi (createEmptyGrid, fillGround, placePipe, placeStairs, placePlatform)
   MarioViewModel.kt          -> Simulasi 60 FPS dioptimumkan (zero-copy tiles/coins), Checkpoint, Sandbox, integrasi Bos
@@ -41,12 +43,15 @@ mario/
     world3/                  -> World3Pack, World3Levels (3-1..3-9), World3Visuals, World3Effects
     world4/                  -> World4Pack, World4Levels (4-1..4-9), World4Visuals, World4Effects
     world5/                  -> World5Pack, World5Levels (5-1..5-9), World5Visuals, World5Effects
-    world6/                  -> World6Pack (daftar 6-1..6-5), World6StageModule, World6Segments (termasuk segBossArena)
+    world6/                  -> World6Pack (daftar 6-1..6-8), World6StageModule, World6Segments (termasuk segBossArena)
       w6_1/                  -> Stage6_1Module, Stage6_1Level, Stage6_1Visuals, Stage6_1Effects (World 6-1)
       w6_2/                  -> Stage6_2Module, Stage6_2Level, Stage6_2Visuals, Stage6_2Effects (World 6-2)
       w6_3/                  -> Stage6_3Module, Stage6_3Level, Stage6_3Visuals, Stage6_3Effects (World 6-3)
       w6_4/                  -> Stage6_4Module, Stage6_4Level, Stage6_4Visuals, Stage6_4Effects (World 6-4)
       w6_5/                  -> Stage6_5Module, Stage6_5Level, Stage6_5Visuals, Stage6_5Effects (World 6-5 • Mini Bos)
+      w6_6/                  -> Stage6_6Module, Stage6_6Level, Stage6_6Visuals, Stage6_6Effects (World 6-6)
+      w6_7/                  -> Stage6_7Module, Stage6_7Level, Stage6_7Visuals, Stage6_7Effects (World 6-7)
+      w6_8/                  -> Stage6_8Module, Stage6_8Level, Stage6_8Visuals, Stage6_8Effects (World 6-8)
 
 3. ENJIN TERAS YANG SUDAH DIBINA
 --------------------------------
@@ -86,7 +91,7 @@ E. Mod Ujian Rahsia Dev / Sandbox (PIN: 0404):
      * Barisan butang pintas "Mula | CP1 | CP2 | CP3 | CP4" (muncul jika tahap ada Checkpoint).
      * Butang pintas "Lompat ke Arena Bos (<Nama Bos>)" (muncul di 6-5 & 6-9).
 
-F. Sistem Bos Sebenar (Aktif di World 6-5):
+F. Sistem Bos Sebenar (Aktif di World 6-5; Big Boss 6-9 di Fasa 5):
    - Medan `boss: MarioBossDef? = null` dalam MarioLevelDef (tahap biasa kekal null).
    - Medan `bossState: MarioBossState?` & `bossProjectiles: List<MarioBossProjectile>` dalam MarioUiState.
    - Cara serang bos:
@@ -99,10 +104,9 @@ F. Sistem Bos Sebenar (Aktif di World 6-5):
    - Dinding Tenaga (Energy Barrier) di `arenaEndCol` menghalang laluan ke tiang bendera selagi
      bos belum tumbang. Bila HP = 0: letupan zarah emas, +3000 (Mini Boss) / +5000 (Big Boss),
      dinding terbuka automatik menuju laluan kemenangan tanpa musuh rawak.
-   - Pembina arena kongsi: `World6Builder.segBossArena(...)` dalam World6Segments.kt (siap letak
-     Checkpoint + Kotak Kuasa di pintu masuk + 2 pelantar taktikal di kiri & kanan arena).
+   - Pembina arena kongsi: `World6Builder.segBossArena(...)` dalam World6Segments.kt.
 
-4. SENARAI TAHAP SEDIA ADA (50 TAHAP AKTIF)
+4. SENARAI TAHAP SEDIA ADA (53 TAHAP AKTIF)
 -------------------------------------------
 - World 1 (1-1..1-9): Padang Hijau, Gua Bawah Tanah, Kubu Lava, Jambatan Awan, Gurun Piramid,
   Dunia Salji, Gua Kristal Gelap, Hutan Rimba Malam, Istana Lava Akhir.
@@ -123,20 +127,20 @@ F. Sistem Bos Sebenar (Aktif di World 6-5):
   * 6-4 [SIAP] Gua Sarang Lebah Emas     (index 48 | GOLDEN_HIVE_CAVE   | UNDERGROUND   | graviti 1.08x, geseran 1.15x, musuh 1.48x)
   * 6-5 [SIAP] Kapal Selam Jurang Dalam  (index 49 | ABYSS_SUBMARINE    | MARATHON_BOSS | graviti 0.72x, musuh 1.50x)
                -> MINI BOS: Nautilus Besi (SUBMARINE_MECH | 16 HP asas: 13 Mudah / 16 Sederhana / 20 Sukar)
+  * 6-6 [SIAP] Terumbu Karang Langit     (index 50 | SKY_CORAL_REEF     | GALAXY        | graviti 0.68x, angin -3.5, musuh 1.54x)
+  * 6-7 [SIAP] Kubu Alkimia Kristal      (index 51 | ALCHEMY_FORTRESS   | CASTLE        | geseran 0.35x, musuh 1.58x)
+  * 6-8 [SIAP] Ekspres Jambatan Magma    (index 52 | MAGMA_BRIDGE_EXPR  | MARATHON_BOSS | angin +5.2, geseran 0.45x, musuh 1.62x)
 
-5. PELAN BAKI FASA WORLD 6 (BELUM DIJANA - IKUT URUTAN)
--------------------------------------------------------
-Format subfolder Kotlin: `worlds/world6/w6_6/` hingga `worlds/world6/w6_9/`
-(JANGAN guna nama folder bermula dengan nombor atau sengkang seperti `6-6`).
+5. PELAN BAKI FASA WORLD 6 (TINGGAL 1 FASA AKHIR)
+-------------------------------------------------
+Format subfolder Kotlin: `worlds/world6/w6_9/`
+(JANGAN guna nama folder bermula dengan nombor atau sengkang seperti `6-9`).
 
 - [SIAP] Fasa 1: Enjin Bos + BGM ke-8 (MARATHON_BOSS) + segBossArena + mario_update.txt
 - [SIAP] Fasa 2: World 6-2, 6-3 & 6-4 (w6_2, w6_3, w6_4 + MarioModels + World6Pack + mario_update.txt)
 - [SIAP] Fasa 3: World 6-5 — MINI BOS Nautilus Besi 16 HP (w6_5 + MarioModels + World6Pack + mario_update.txt)
-- [SETERUSNYA] Fasa 4: World 6-6, 6-7 & 6-8 (3 tahap maraton + sebarang talaan enjin bos hasil ujian 6-5):
-    * 6-6 (w6_6): Terumbu Karang Langit   (index 50 | SKY_CORAL_REEF    | GALAXY        | graviti 0.68x, angin -3.5)
-    * 6-7 (w6_7): Kubu Alkimia Kristal    (index 51 | ALCHEMY_FORTRESS  | CASTLE        | geseran 0.35x)
-    * 6-8 (w6_8): Ekspres Jambatan Magma  (index 52 | MAGMA_BRIDGE_EXPR | MARATHON_BOSS | angin +5.2, geseran 0.45x)
-- [BELUM] Fasa 5: World 6-9 — BIG BOSS (24 HP asas | 19 Mudah / 24 Sederhana / 30 Sukar):
+- [SIAP] Fasa 4: World 6-6, 6-7 & 6-8 (w6_6, w6_7, w6_8 + MarioModels + World6Pack + mario_update.txt)
+- [SETERUSNYA] Fasa 5: World 6-9 — BIG BOSS (24 HP asas | 19 Mudah / 24 Sederhana / 30 Sukar):
     * 6-9 (w6_9): Singgahsana Abadi       (index 53 | ETERNAL_THRONE    | MARATHON_BOSS | graviti 1.05x, geseran 0.40x, angin -4.5)
                   Bos Besar: BossVisualStyle.ETERNAL_MONARCH, isBigBoss = true, maxHp = 24
 
