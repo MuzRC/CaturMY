@@ -257,11 +257,21 @@ private fun MarioPlayingScreen(
                     }
                 }
 
+                val activeBossHud = uiState.bossState?.takeIf { it.activated && !it.isDefeated }
+                if (activeBossHud != null && !uiState.isGameOver && !uiState.isAllCleared) {
+                    MarioBossHpBar(
+                        boss = activeBossHud,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 34.dp)
+                    )
+                }
+
                 uiState.statusBanner?.let { banner ->
                     Column(
                         modifier = Modifier
                             .align(Alignment.TopCenter)
-                            .padding(top = 24.dp, start = 14.dp, end = 14.dp)
+                            .padding(top = if (activeBossHud != null) 78.dp else 24.dp, start = 14.dp, end = 14.dp)
                             .background(Color(0xCC000000), RoundedCornerShape(12.dp))
                             .border(1.5.dp, MarioGold, RoundedCornerShape(12.dp))
                             .padding(horizontal = 18.dp, vertical = 10.dp),
@@ -485,6 +495,20 @@ private fun MarioPlayingScreen(
                                         }
                                     }
                                 }
+                            }
+                        }
+
+                        uiState.levelDef.boss?.let { bossDef ->
+                            Button(
+                                onClick = { viewModel.jumpToDevBossArena() },
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = ButtonDefaults.buttonColors(containerColor = MarioRed, contentColor = PureWhite)
+                            ) {
+                                Text(
+                                    text = "Lompat ke Arena Bos (${bossDef.name})",
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 12.sp
+                                )
                             }
                         }
 
@@ -850,6 +874,31 @@ private fun MarioWorldCanvas(
                 if (ex in -tilePx * 2..(size.width + tilePx * 2)) {
                     drawHdEnemy(e, ex, e.y * tilePx, tilePx)
                 }
+            }
+        }
+
+        // 7b. Dinding Tenaga, Bos & Peluru Bos (jika tahap mempunyai Bos)
+        uiState.bossState?.let { boss ->
+            if (!boss.isDefeated) {
+                val barrierX = (boss.def.arenaEndCol - camX) * tilePx
+                if (barrierX in -tilePx * 2..(size.width + tilePx * 2)) {
+                    drawBossEnergyBarrier(
+                        screenX = barrierX,
+                        tilePx = tilePx,
+                        animTime = uiState.animTime,
+                        accentColor = if (boss.enraged) Color(0xFFFF1744) else Color(boss.def.accentColorArgb)
+                    )
+                }
+            }
+            val bx = (boss.x - camX) * tilePx
+            if (bx in -tilePx * 4..(size.width + tilePx * 4)) {
+                drawHdBoss(boss, bx, boss.y * tilePx, tilePx, uiState.animTime)
+            }
+        }
+        uiState.bossProjectiles.forEach { proj ->
+            val px = (proj.x - camX) * tilePx
+            if (px in -tilePx * 2..(size.width + tilePx * 2)) {
+                drawBossProjectile(proj, px, proj.y * tilePx, tilePx, uiState.animTime)
             }
         }
 

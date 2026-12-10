@@ -282,4 +282,54 @@ internal class World6Builder(val widthCols: Int) {
         grid[11][flagCol] = TileType.HARD_BLOCK
         return flagCol
     }
+
+    /**
+     * Segmen Arena Bos: Checkpoint pra-bos + kotak kuasa Fire/Super + ruang arena rata 26 petak
+     * lengkap dengan 2 pelantar sisi untuk mengelak peluru & mencari sudut pijak kepala bos.
+     */
+    fun segBossArena(
+        startCol: Int,
+        name: String,
+        maxHp: Int,
+        visualStyle: BossVisualStyle,
+        primaryColorArgb: Long,
+        accentColorArgb: Long,
+        isBigBoss: Boolean = false,
+        arenaWidth: Int = 26
+    ): Pair<Int, MarioBossDef> {
+        // 1. Pulau persiapan pra-bos (14 kolum) lengkap Checkpoint & Kotak Kuasa
+        val prepEnd = startCol + 13
+        fillGround(grid, startCol, prepEnd)
+        val cpCol = startCol + 4
+        checkpoints.add(cpCol)
+        grid[8][cpCol + 4] = TileType.HARD_BLOCK
+        grid[8][cpCol + 5] = TileType.QUESTION_POWER
+        grid[8][cpCol + 6] = TileType.HARD_BLOCK
+        addCoinArc(cpCol + 4, 6, 3)
+
+        // 2. Arena Pertempuran Bos (rata penuh + 2 pelantar taktikal di kiri & kanan)
+        val arenaStart = prepEnd + 1
+        val safeW = arenaWidth.coerceIn(22, 30)
+        val arenaEnd = arenaStart + safeW - 1
+        fillGround(grid, arenaStart, arenaEnd + 4)
+
+        // Pelantar kiri & kanan untuk elak serbuan & peluru bos
+        placePlatform(grid, 8, arenaStart + 4, arenaStart + 8, TileType.HARD_BLOCK)
+        placePlatform(grid, 8, arenaEnd - 8, arenaEnd - 4, TileType.HARD_BLOCK)
+        addCoinRow(arenaStart + 5, arenaStart + 7, 6)
+        addCoinRow(arenaEnd - 7, arenaEnd - 5, 6)
+
+        val bossDef = MarioBossDef(
+            name = name,
+            arenaStartCol = arenaStart,
+            arenaEndCol = arenaEnd,
+            spawnCol = arenaEnd - 5,
+            maxHp = maxHp,
+            visualStyle = visualStyle,
+            primaryColorArgb = primaryColorArgb,
+            accentColorArgb = accentColorArgb,
+            isBigBoss = isBigBoss
+        )
+        return (arenaEnd + 5) to bossDef
+    }
 }

@@ -24,11 +24,12 @@ enum class MarioDifficulty(
     val shortLabel: String,
     val enemySpeedMult: Float,
     val timeMult: Float,
-    val windMult: Float
+    val windMult: Float,
+    val bossHpMult: Float
 ) {
-    EASY("EASY", "Mudah", "MUDAH", 0.82f, 1.25f, 0.85f),
-    MEDIUM("MEDIUM", "Sederhana", "MEDIUM", 1.00f, 1.00f, 1.00f),
-    HARD("HARD", "Sukar", "SUKAR", 1.25f, 0.80f, 1.20f);
+    EASY("EASY", "Mudah", "MUDAH", 0.82f, 1.25f, 0.85f, 0.80f),
+    MEDIUM("MEDIUM", "Sederhana", "MEDIUM", 1.00f, 1.00f, 1.00f, 1.00f),
+    HARD("HARD", "Sukar", "SUKAR", 1.25f, 0.80f, 1.20f, 1.25f);
 
     fun next(): MarioDifficulty = when (this) {
         EASY -> MEDIUM
@@ -48,7 +49,8 @@ enum class MarioBgmStyle {
     GALAXY,
     BOSS_FINALE,
     OMEGA_BOSS,
-    COSMIC_EMPEROR
+    COSMIC_EMPEROR,
+    MARATHON_BOSS
 }
 
 enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
@@ -136,7 +138,74 @@ data class MarioLevelDef(
     val initialCoins: List<Pair<Int, Int>>,
     val initialEnemies: List<Triple<Int, Int, EnemyKind>>,
     val physics: MarioLevelPhysics = MarioLevelPhysics(),
-    val checkpointCols: List<Int> = emptyList()
+    val checkpointCols: List<Int> = emptyList(),
+    val boss: MarioBossDef? = null
+)
+
+enum class BossVisualStyle {
+    SUBMARINE_MECH,
+    ETERNAL_MONARCH,
+    LAVA_KING,
+    GALAXY_GUARDIAN,
+    SHADOW_EMPEROR,
+    OMEGA_GENERAL,
+    COSMIC_EMPEROR
+}
+
+enum class BossActionState {
+    PATROL,
+    WINDUP_CHARGE,
+    CHARGING,
+    JUMPING,
+    SHOOTING,
+    DEFEATED
+}
+
+data class MarioBossDef(
+    val name: String,
+    val arenaStartCol: Int,
+    val arenaEndCol: Int,
+    val spawnCol: Int,
+    val maxHp: Int,
+    val visualStyle: BossVisualStyle = BossVisualStyle.SUBMARINE_MECH,
+    val primaryColorArgb: Long = 0xFF00838F,
+    val accentColorArgb: Long = 0xFFFFD54F,
+    val isBigBoss: Boolean = false
+)
+
+data class MarioBossState(
+    val def: MarioBossDef,
+    val x: Float,
+    val y: Float,
+    val vx: Float = -2.6f,
+    val vy: Float = 0f,
+    val hp: Int,
+    val maxHp: Int,
+    val facingRight: Boolean = false,
+    val activated: Boolean = false,
+    val enraged: Boolean = false,
+    val action: BossActionState = BossActionState.PATROL,
+    val actionTimer: Float = 0f,
+    val attackCooldown: Float = 1.6f,
+    val hurtInvulnTimer: Float = 0f,
+    val animPhase: Float = 0f,
+    val defeatTimer: Float = 0f
+) {
+    val width: Float get() = if (def.isBigBoss) 2.20f else 1.85f
+    val height: Float get() = if (def.isBigBoss) 2.35f else 1.95f
+    val isDefeated: Boolean get() = hp <= 0
+}
+
+data class MarioBossProjectile(
+    val id: Long,
+    val x: Float,
+    val y: Float,
+    val vx: Float,
+    val vy: Float,
+    val radius: Float = 0.28f,
+    val colorArgb: Long = 0xFFFF5252,
+    val life: Float = 4.2f,
+    val bounces: Boolean = false
 )
 
 enum class EnemyKind {
@@ -263,6 +332,8 @@ data class MarioUiState(
     val tiles: List<List<TileType>> = MarioLevels.getLevel(0).tiles,
     val player: MarioPlayerState = MarioPlayerState(),
     val enemies: List<MarioEnemy> = emptyList(),
+    val bossState: MarioBossState? = null,
+    val bossProjectiles: List<MarioBossProjectile> = emptyList(),
     val items: List<MarioItem> = emptyList(),
     val fireballs: List<MarioFireball> = emptyList(),
     val coins: List<MarioCoin> = emptyList(),

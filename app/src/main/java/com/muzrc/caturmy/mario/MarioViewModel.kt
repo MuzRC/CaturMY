@@ -289,6 +289,35 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun jumpToDevBossArena() {
+        val cur = _uiState.value
+        val bossDef = cur.levelDef.boss ?: return
+        if (!cur.isDevSandbox) return
+        val def = cur.levelDef
+        val preBossCp = def.checkpointCols.lastOrNull { it < bossDef.arenaStartCol }
+        val spawnX = preBossCp?.toFloat() ?: (bossDef.arenaStartCol - 5).coerceAtLeast(2).toFloat()
+        clearInput()
+        loadLevelInternal(
+            levelIndex = cur.currentLevelIndex,
+            lives = 99,
+            coins = cur.coinCount,
+            score = cur.score,
+            power = cur.player.power,
+            spawnX = spawnX,
+            spawnY = 10.0f,
+            activeCheckpointCol = preBossCp,
+            customBanner = "MOD UJIAN • ARENA BOS (${bossDef.name.uppercase()})"
+        )
+        _uiState.update {
+            it.copy(
+                isPaused = false,
+                isGameOver = false,
+                isAllCleared = false,
+                saveNotice = null
+            )
+        }
+    }
+
     fun restartCurrentLevel() {
         val cur = _uiState.value
         if (cur.isDevSandbox) {
@@ -469,10 +498,12 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             } else {
                 maxTimeForDiff
             }
+            val adjustedBoss = cur.bossState?.let { MarioBossEngine.rescaleForDifficulty(it, difficulty) }
             _uiState.update {
                 it.copy(
                     difficulty = difficulty,
                     enemies = adjustedEnemies,
+                    bossState = adjustedBoss,
                     timeLeft = scaledTime,
                     statusBanner = "KESUKARAN: ${difficulty.label.uppercase()}",
                     bannerTimer = 1.3f
@@ -559,6 +590,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     invulnTimer = if (activeCheckpointCol != null) 1.5f else 0f
                 ),
                 enemies = enemies,
+                bossState = def.boss?.let { MarioBossEngine.createInitialState(it, diff) },
+                bossProjectiles = emptyList(),
                 items = emptyList(),
                 fireballs = emptyList(),
                 coins = coinList,
@@ -928,6 +961,21 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         vy = (vy + activeGravity * dt).coerceAtMost(maxFallEff)
 
         var nx = (p.x + vx * dt).coerceAtLeast(0.2f)
+        val activeBoss = cur.bossState
+        if (activeBoss != null && !activeBoss.isDefeated) {
+            val barrierLimit = activeBoss.def.arenaEndCol.toFloat() - p.width - 0.08f
+            if (nx > barrierLimit) {
+                nx = barrierLimit
+                if (vx > 0f) vx = 0f
+            }
+            if (activeBoss.activated) {
+                val leftWall = activeBoss.def.arenaStartCol.toFloat() + 0.05f
+                if (nx < leftWall) {
+                    nx = leftWall
+                    if (vx < 0f) vx = 0f
+                }
+            }
+        }
         if (vx > 0f) {
             val rightCol = floor(nx + p.width).toInt()
             val topRow = floor(p.y + 0.08f).toInt()
@@ -1148,10 +1196,13 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 7. Kemas kini Bebola Api Mario
+        // 7. Kemas kini Bebola Api Mario (Musuh & Bos)
         val survivingFireballs = mutableListOf<MarioFireball>()
         val enemies = cur.enemies.toMutableList()
         var anyEnemyDied = false
+        var bossState = cur.bossState
+        var bossBanner: String? = null
+        var bossBannerTimer = 0f
         for (fb in fireballs) {
             val nLife = fb.life - dt
             if (nLife <= 0f) continue
@@ -1188,6 +1239,31 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     hitEnemy = true
                     break
                 }
+            }
+            val curB = bossState
+            if (!hitEnemy && curB != null && curB.activated && !curB.isDefeated &&
+                fx + 0.4f > curB.x && fx < curB.x + curB.width &&
+                fy + 0.4f > curB.y && fy < curB.y + curB.height
+            ) {
+                val fbHit = MarioBossEngine.applyFireballHit(curB, newParticles)
+                bossState = fbHit.boss
+                score += fbHit.scoreDelta
+                when {
+                    fbHit.defeatedNow -> {
+                        soundEngine.playMarioBossDefeat(sfx, vib)
+                        bossBanner = fbHit.banner
+                        bossBannerTimer = 2.4f
+                    }
+                    fbHit.enteredPhase2 -> {
+                        soundEngine.playMarioBossRoar(sfx, vib)
+                        bossBanner = fbHit.banner
+                        bossBannerTimer = 1.9f
+                    }
+                    fbHit.hitAccepted -> {
+                        soundEngine.playMarioBossHit(sfx, vib)
+                    }
+                }
+                hitEnemy = true
             }
             if (!hitEnemy) {
                 survivingFireballs.add(fb.copy(x = fx, y = fy, vy = fvy, life = nLife))
@@ -1305,6 +1381,39 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             enemies[i] = e
         }
 
+        // 8a. Kemas kini AI Bos & Peluru Bos (jika tahap mempunyai Bos)
+        var bossProjectiles = cur.bossProjectiles
+        val bBeforeStep = bossState
+        if (bBeforeStep != null) {
+            val bRes = MarioBossEngine.step(
+                bossIn = bBeforeStep,
+                projectilesIn = bossProjectiles,
+                playerIn = p,
+                tiles = activeTiles,
+                difficulty = diff,
+                devGodMode = cur.devGodMode,
+                dt = dt,
+                nextId = { nextEntityId++ },
+                particles = newParticles
+            )
+            bossState = bRes.boss
+            bossProjectiles = bRes.projectiles
+            p = bRes.player
+            score += bRes.scoreDelta
+            if (bRes.banner != null) {
+                bossBanner = bRes.banner
+                bossBannerTimer = bRes.bannerTimer
+            }
+            if (bRes.playMarioStomp) soundEngine.playMarioStomp(sfx, vib)
+            if (bRes.playBossRoar) soundEngine.playMarioBossRoar(sfx, vib)
+            if (bRes.playBossHit) soundEngine.playMarioBossHit(sfx, vib)
+            if (bRes.playBossDefeat) soundEngine.playMarioBossDefeat(sfx, vib)
+            if (bRes.playMarioHurt) {
+                if (bRes.marioDied) stopBgm()
+                soundEngine.playMarioHurt(sfx, vib)
+            }
+        }
+
         // 8b. Semak Pengaktifan Bendera Semakan (Checkpoint) + Chime Khas Pendek
         var activeCp = cur.activeCheckpointCol
         var cpBanner: String? = null
@@ -1400,6 +1509,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     tiles = finalTiles,
                     player = p,
                     enemies = finalEnemies,
+                    bossState = bossState,
+                    bossProjectiles = emptyList(),
                     items = survivingItems,
                     fireballs = emptyList(),
                     coins = updatedCoins,
@@ -1417,9 +1528,23 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // 10. Kamera side-scrolling licin ikut Mario
-        val targetCamX = (p.x - 5.2f).coerceIn(0f, (cur.levelDef.widthCols - 16).coerceAtLeast(0).toFloat())
+        // 10. Kamera side-scrolling licin ikut Mario (bingkai kemas dalam Arena Bos)
+        val rawTargetCam = (p.x - 5.2f).coerceIn(0f, (cur.levelDef.widthCols - 16).coerceAtLeast(0).toFloat())
+        val targetCamX = if (bossState != null && bossState.activated && !bossState.isDefeated) {
+            val arenaCamMin = (bossState.def.arenaStartCol - 0.5f).coerceAtLeast(0f)
+            val arenaCamMax = (bossState.def.arenaEndCol - 15.0f).coerceAtLeast(arenaCamMin)
+            rawTargetCam.coerceIn(arenaCamMin, arenaCamMax)
+        } else {
+            rawTargetCam
+        }
         val nextCamX = cur.cameraX + (targetCamX - cur.cameraX) * (dt * 8.5f).coerceIn(0f, 1f)
+
+        val resolvedBanner = bossBanner ?: cpBanner ?: nextBanner
+        val resolvedBannerTimer = when {
+            bossBanner != null -> bossBannerTimer
+            cpBanner != null -> cpBannerTimer
+            else -> nextBannerTimer
+        }
 
         _uiState.update {
             it.copy(
@@ -1427,6 +1552,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 tiles = finalTiles,
                 player = p,
                 enemies = finalEnemies,
+                bossState = bossState,
+                bossProjectiles = bossProjectiles,
                 items = survivingItems,
                 fireballs = survivingFireballs,
                 coins = updatedCoins,
@@ -1437,8 +1564,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 lives = lives,
                 timeLeft = nextTimeLeft,
                 animTime = nextAnimTime,
-                statusBanner = cpBanner ?: nextBanner,
-                bannerTimer = if (cpBanner != null) cpBannerTimer else nextBannerTimer
+                statusBanner = resolvedBanner,
+                bannerTimer = resolvedBannerTimer
             )
         }
     }

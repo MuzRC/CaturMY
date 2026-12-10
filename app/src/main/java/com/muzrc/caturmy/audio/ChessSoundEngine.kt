@@ -186,8 +186,26 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(30L)
     }
 
+    fun playMarioBossHit(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateImpact(startFreq = 340.0, endFreq = 85.0, durationMs = 135, gain = 0.90))
+        if (vibrationEnabled) vibrate(38L)
+    }
+
+    fun playMarioBossRoar(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateSlideDown(startFreq = 320.0, endFreq = 78.0, durationMs = 420, gain = 0.92))
+        if (vibrationEnabled) vibrate(85L)
+    }
+
+    fun playMarioBossDefeat(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) {
+            playPcm(generateExplosion(durationMs = 360, gain = 0.92))
+            playPcm(generateChime(listOf(523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98), noteMs = 78, gain = 0.85))
+        }
+        if (vibrationEnabled) vibrate(130L)
+    }
+
     // =========================================================================
-    // PENJANA TEMA 8-BIT SUPER MARIO (7 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
+    // PENJANA TEMA 8-BIT SUPER MARIO (8 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
     // =========================================================================
     fun startMarioBgm(style: MarioBgmStyle, enabled: Boolean = true) {
         if (!enabled) {
@@ -208,6 +226,7 @@ class ChessSoundEngine(private val context: Context) {
                     MarioBgmStyle.BOSS_FINALE -> 105    // 144 langkah ≈ 15.1 saat
                     MarioBgmStyle.OMEGA_BOSS -> 107     // 144 langkah ≈ 15.4 saat
                     MarioBgmStyle.COSMIC_EMPEROR -> 108 // 144 langkah ≈ 15.6 saat
+                    MarioBgmStyle.MARATHON_BOSS -> 104  // 144 langkah ≈ 15.0 saat
                 }
                 val stepSamples = (sampleRate * stepMs) / 1000
                 val minBuf = AudioTrack.getMinBufferSize(
@@ -260,6 +279,7 @@ class ChessSoundEngine(private val context: Context) {
                         MarioBgmStyle.BOSS_FINALE -> 0.125
                         MarioBgmStyle.OMEGA_BOSS -> 0.30
                         MarioBgmStyle.COSMIC_EMPEROR -> 0.38
+                        MarioBgmStyle.MARATHON_BOSS -> 0.20
                         else -> 0.25
                     }
 
@@ -591,6 +611,44 @@ class ChessSoundEngine(private val context: Context) {
                     44, 51, 56, 51, 43, 50, 55, 50, 36, 43, 48, 43, 36, 0, 43, 0,
                     // Bes Penutup
                     36, 43, 48, 43, 36, 0, 43, 0, 36, 0, 0, 0, 36, 0, 0, 0
+                )
+                lead to bass
+            }
+
+            // MELODI BARU KE-8: Tema Bos Maraton World 6 (144 langkah ≈ 15.0 saat)
+            // Nada F# Minor Pantas & Berkuasa khas Arena Mini Boss 6-5 & Big Boss 6-9
+            MarioBgmStyle.MARATHON_BOSS -> {
+                val lead = intArrayOf(
+                    // Intro amaran arena (F#5 - A5 - C#6 - D6 - C#6 - B5 - A5 - G#5)
+                    78, 0, 78, 81, 85, 0, 86, 0, 85, 0, 83, 81, 80, 0, 73, 0,
+                    78, 0, 78, 81, 85, 0, 88, 0, 90, 0, 88, 86, 85, 0, 0, 0,
+                    // Frasa A: Serangan bertalu-talu F# minor
+                    90, 90, 0, 88, 86, 85, 83, 0, 81, 80, 81, 85, 78, 0, 0, 0,
+                    86, 86, 0, 85, 83, 81, 80, 0, 81, 83, 85, 88, 85, 0, 77, 0,
+                    // Frasa B: Arpeggio kilat menaik (D -> E -> F#m -> C#7)
+                    74, 78, 81, 86, 0, 85, 81, 78, 76, 80, 83, 88, 0, 86, 83, 80,
+                    78, 81, 85, 90, 0, 88, 85, 81, 89, 85, 80, 85, 89, 0, 0, 0,
+                    // Frasa C: Pertarungan kemuncak oktaf tinggi
+                    90, 0, 89, 90, 93, 0, 90, 0, 88, 0, 86, 85, 83, 0, 81, 0,
+                    83, 85, 86, 88, 90, 0, 89, 0, 90, 0, 93, 0, 97, 0, 0, 0,
+                    // Penutup gema arena bos
+                    90, 85, 81, 78, 90, 0, 89, 0, 90, 0, 0, 0, 0, 0, 0, 0
+                )
+                val bass = intArrayOf(
+                    // Bes Intro berentak perang (F#2 / C#3 / D3)
+                    42, 42, 54, 42, 49, 42, 54, 42, 50, 50, 62, 50, 49, 0, 41, 0,
+                    42, 42, 54, 42, 45, 42, 47, 42, 49, 49, 61, 49, 49, 0, 37, 0,
+                    // Bes Frasa A
+                    42, 54, 42, 54, 45, 57, 45, 57, 47, 59, 47, 59, 42, 49, 54, 0,
+                    50, 62, 50, 62, 47, 59, 47, 59, 49, 56, 61, 56, 49, 0, 41, 0,
+                    // Bes Frasa B
+                    50, 50, 57, 50, 50, 50, 57, 50, 52, 52, 59, 52, 52, 52, 59, 52,
+                    54, 54, 61, 54, 54, 54, 61, 54, 49, 53, 56, 61, 49, 0, 41, 0,
+                    // Bes Frasa C (Ostinato pantas)
+                    42, 49, 54, 49, 42, 49, 54, 49, 45, 52, 57, 52, 47, 54, 59, 54,
+                    50, 57, 62, 57, 49, 56, 61, 56, 42, 49, 54, 57, 61, 0, 49, 0,
+                    // Bes Penutup
+                    42, 49, 54, 49, 42, 0, 49, 0, 42, 0, 0, 0, 42, 0, 0, 0
                 )
                 lead to bass
             }
