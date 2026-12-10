@@ -1,6 +1,6 @@
 ================================================================================
 CATURMY - REKOD KEMAJUAN & SPESIFIKASI TEKNIKAL SUPER MARIO (mario_update.txt)
-Tarikh Kemas Kini: 10 Disember 2026 (Fasa 2 Rombakan World 1-5 — World 1 Siap)
+Tarikh Kemas Kini: 10 Disember 2026 (Fasa 3 Rombakan World 1-5 — World 2 Siap)
 Repo: MuzRC/CaturMY (Android Kotlin + Jetpack Compose, 100% Offline, Tanpa Iklan)
 ================================================================================
 
@@ -9,16 +9,18 @@ Repo: MuzRC/CaturMY (Android Kotlin + Jetpack Compose, 100% Offline, Tanpa Iklan
 - Jumlah tahap aktif sekarang: 54 tahap (World 1-1 hingga 6-9 — 6 World lengkap).
 - Tangga masa & Checkpoint rasmi merentas semua 6 World:
   * World 1 (1-1..1-9): ~1 minit (~252..264 kolum) | 150s asas | 0 CP (1 CP pra-bos di 1-5 & 1-9)
-  * World 2 (2-1..2-9): ~2 minit (~510 kolum)      | 270s asas | 1 CP tengah (+1 CP pra-bos di 2-5 & 2-9)
+  * World 2 (2-1..2-9): ~2 minit (~510..518 kolum) | 270s asas | 1 CP tengah (+1 CP pra-bos di 2-5 & 2-9)
   * World 3 (3-1..3-9): ~2 minit (~510 kolum)      | 270s asas | 1 CP tengah (+1 CP pra-bos di 3-5 & 3-9)
   * World 4 (4-1..4-9): ~3 minit (~760 kolum)      | 390s asas | 2 CP (+1 CP pra-bos di 4-5 & 4-9)
   * World 5 (5-1..5-9): ~3 minit (~760 kolum)      | 390s asas | 2 CP (+1 CP pra-bos di 5-5 & 5-9)
   * World 6 (6-1..6-9): ~5 minit (~1,260 kolum)    | 600s asas | 4 CP (CP4 pra-bos di 6-5 & 6-9)
 - Status Rombakan World 1 hingga World 5 (6 Fasa):
   * [SIAP] Fasa 1: Kunci semula semua tahap kecuali World 1-1 (`mario_world_revamp_lock_v2`),
-    12 visual bos HD, dan `MarioSegmentBuilder` kongsi.
+    12 visual bos HD, dan `MarioSegmentBuilder` kongsi (termasuk pembetulan `placeStairs(grid, ...)`).
   * [SIAP] Fasa 2: World 1 (`1-1`..`1-9`) dirombak kepada ~1 minit (~252..264 kolum, 150s)
     lengkap dengan Mini Bos Golem Piramid (1-5 • 8 HP) dan Big Bos Raja Lava (1-9 • 12 HP).
+  * [SIAP] Fasa 3: World 2 (`2-1`..`2-9`) dirombak kepada ~2 minit (~510..518 kolum, 270s, 1 CP tengah)
+    lengkap dengan Mini Bos Jentera Tembaga (2-5 • 10 HP • 2 CP) dan Big Bos Penjaga Galaksi (2-9 • 14 HP • 2 CP).
 - Prinsip kerja ZIP berfasa: setiap ZIP fasa baharu HANYA mengandungi fail baharu atau fail
   yang benar-benar dikemas kini (jangan masukkan semula fail fasa lama yang tidak berubah).
 
@@ -44,36 +46,33 @@ mario/
   worlds/
     MarioWorldPack.kt        -> Kontrak MarioWorldPack + MarioWorldRegistry (daftar World1Pack..World6Pack)
     world1/                  -> World1Pack, World1Levels (1-1..1-9 SIAP ~1m + Bos 1-5 & 1-9), World1Visuals, World1Effects
-    world2/                  -> World2Pack, World2Levels (2-1..2-9 - belum rombak), World2Visuals, World2Effects
+    world2/                  -> World2Pack, World2Levels (2-1..2-9 SIAP ~2m + 1 CP + Bos 2-5 & 2-9), World2Visuals, World2Effects
     world3/                  -> World3Pack, World3Levels (3-1..3-9 - belum rombak), World3Visuals, World3Effects
     world4/                  -> World4Pack, World4Levels (4-1..4-9 - belum rombak), World4Visuals, World4Effects
     world5/                  -> World5Pack, World5Levels (5-1..5-9 - belum rombak), World5Visuals, World5Effects
     world6/                  -> World6Pack (6-1..6-9 SIAP ~5m), World6StageModule, World6Segments (mewarisi MarioSegmentBuilder)
       w6_1/ .. w6_9/         -> 9 subfolder tahap maraton World 6 (masing-masing ~1,260 kolum, 4 CP)
 
-3. BUTIRAN WORLD 1 YANG BARU DIROMBAK (FASA 2)
+3. BUTIRAN WORLD 2 YANG BARU DIROMBAK (FASA 3)
 ----------------------------------------------
-- 1-1 Padang Hijau        (index 0 | OVERWORLD      | 252 kolum | 150s | 0 CP | Klasik)
-- 1-2 Gua Bawah Tanah     (index 1 | UNDERGROUND    | 254 kolum | 150s | 0 CP | musuh 1.08x)
-- 1-3 Kubu Lava           (index 2 | LAVA_CASTLE    | 256 kolum | 150s | 0 CP | musuh 1.12x)
-- 1-4 Jambatan Awan       (index 3 | SKY_CLOUD      | 256 kolum | 150s | 0 CP | graviti 0.72x)
-- 1-5 Gurun Piramid       (index 4 | DESERT_PYRAMID | 260 kolum | 150s | 1 CP pra-bos | angin -2.6)
-      -> MINI BOS: Golem Piramid (PYRAMID_GOLEM | 8 HP asas: 6 Mudah / 8 Sederhana / 10 Sukar)
-- 1-6 Dunia Salji         (index 5 | SNOW_ICE       | 254 kolum | 150s | 0 CP | geseran 0.34x)
-- 1-7 Gua Kristal Gelap   (index 6 | CRYSTAL_CAVERN | 256 kolum | 150s | 0 CP | musuh 1.32x)
-- 1-8 Hutan Rimba Malam   (index 7 | JUNGLE_NIGHT   | 258 kolum | 150s | 0 CP | graviti 0.92x, musuh 1.25x)
-- 1-9 Istana Lava Akhir   (index 8 | FINAL_FORTRESS | 264 kolum | 150s | 1 CP pra-bos | graviti 1.04x, geseran 0.78x)
-      -> BIG BOS: Raja Lava (LAVA_KING | 12 HP asas: 10 Mudah / 12 Sederhana / 15 Sukar)
+- 2-1 Lautan Dalam         (index 9  | DEEP_OCEAN        | 510 kolum | 270s | 1 CP @ 257 | graviti 0.68x, geseran 0.85x)
+- 2-2 Stesen Angkasa       (index 10 | SPACE_STATION     | 510 kolum | 270s | 1 CP @ 260 | graviti 0.64x, musuh 1.12x)
+- 2-3 Kubu Naga            (index 11 | DRAGON_FORTRESS   | 516 kolum | 270s | 1 CP @ 254 | graviti 1.04x, musuh 1.18x)
+- 2-4 Bandar Siber         (index 12 | CYBER_CITY        | 512 kolum | 270s | 1 CP @ 253 | geseran 0.72x, musuh 1.24x)
+- 2-5 Kilang Jam Tembaga   (index 13 | CLOCKWORK_FACTORY | 514 kolum | 270s | 2 CP @ 262 & 444 | musuh 1.20x)
+      -> MINI BOS: Jentera Tembaga (CLOCKWORK_MECH | 10 HP asas: 8 Mudah / 10 Sederhana / 13 Sukar)
+- 2-6 Paya Asid            (index 14 | ACID_SWAMP        | 514 kolum | 270s | 1 CP @ 258 | geseran 0.52x, musuh 1.22x)
+- 2-7 Menara Guruh         (index 15 | THUNDER_TOWER     | 512 kolum | 270s | 1 CP @ 255 | angin -3.1, musuh 1.26x)
+- 2-8 Taman Sakura         (index 16 | SAKURA_GARDEN     | 514 kolum | 270s | 1 CP @ 252 | graviti 0.88x, angin +1.8)
+- 2-9 Teras Galaksi        (index 17 | GALAXY_CORE       | 518 kolum | 270s | 2 CP @ 255 & 444 | graviti 0.76x, musuh 1.32x)
+      -> BIG BOS: Penjaga Galaksi (GALAXY_GUARDIAN | 14 HP asas: 11 Mudah / 14 Sederhana / 18 Sukar)
 
-4. PELAN BAKI FASA ROMBAKAN WORLD 2 HINGGA WORLD 5
+4. PELAN BAKI FASA ROMBAKAN WORLD 3 HINGGA WORLD 5
 --------------------------------------------------
 - [SIAP] Fasa 1: Kunci semula tahap ke World 1-1 + 12 visual bos + MarioSegmentBuilder + mario_update.txt
 - [SIAP] Fasa 2: Rombak World 1 (World1Levels.kt, World1Pack.kt, mario_update.txt)
-- [SETERUSNYA] Fasa 3: Rombak World 2 (`World2Levels.kt`, `World2Pack.kt`, `mario_update.txt`):
-    * Panjang peta ~510 kolum (~2 minit larian), had masa asas 270s, 1 CP di tengah (~kolum 250).
-    * 2-5: Mini Bos Jentera Tembaga (`CLOCKWORK_MECH`, 10 HP) + 1 CP pra-bos (jumlah 2 CP).
-    * 2-9: Big Bos Penjaga Galaksi (`GALAXY_GUARDIAN`, 14 HP) + 1 CP pra-bos (jumlah 2 CP).
-- [BELUM] Fasa 4: Rombak World 3 (`World3Levels.kt`, `World3Pack.kt`, `mario_update.txt`):
+- [SIAP] Fasa 3: Rombak World 2 (World2Levels.kt, World2Pack.kt, mario_update.txt)
+- [SETERUSNYA] Fasa 4: Rombak World 3 (`World3Levels.kt`, `World3Pack.kt`, `mario_update.txt`):
     * Panjang peta ~510 kolum (~2 minit larian), had masa asas 270s, 1 CP di tengah (~kolum 250).
     * 3-5: Mini Bos Raksasa Magma (`VOLCANO_TITAN`, 12 HP) + 1 CP pra-bos (jumlah 2 CP).
     * 3-9: Big Bos Maharaja Bayang (`SHADOW_EMPEROR`, 16 HP) + 1 CP pra-bos (jumlah 2 CP).
@@ -89,7 +88,7 @@ mario/
 5. PERATURAN WAJIB UNTUK AI LAIN YANG MENYAMBUNG KERJA INI
 ----------------------------------------------------------
 1. Gunakan pengubah suai `internal` untuk semua kelas/fungsi dalam sub-pakej `mario/worlds/`.
-2. Gunakan `MarioSegmentBuilder(widthCols)` untuk membina semula peta World 2..5 supaya semua
+2. Gunakan `MarioSegmentBuilder(widthCols)` untuk membina semula peta World 3..5 supaya semua
    jurang tanpa sokongan <= 3 petak dan tiada musuh tersangkut dalam blok.
 3. Jangan sertakan semula fail fasa terdahulu ke dalam ZIP baharu melainkan fail tersebut memang diubah suai.
 4. Kemas kini fail `mario_update.txt` ini pada setiap fasa baharu.

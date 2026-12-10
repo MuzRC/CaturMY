@@ -25,7 +25,7 @@ internal object World2Pack : MarioWorldPack {
     )
 
     override val settingsSummary: String =
-        "World 2 (2-1..2-9): Tekanan Air (2-1), Graviti Bulan (2-2), Naga 220s (2-3), Neon (2-4), Graviti Berat (2-5), Lumut Licin (2-6), Ribut 230s (2-7), Sakura (2-8), Galaksi 200s (2-9)"
+        "World 2 (2-1..2-9 • ~2m • 1 CP): Lautan & Angkasa (2-1..2-2), Mini Bos Jentera Tembaga 10HP (2-5), Ribut Guruh (2-7), Big Bos Penjaga Galaksi 14HP (2-9)"
 
     override fun buildLevels(): List<MarioLevelDef> = World2Levels.buildLevels()
 
@@ -72,4 +72,5 @@ internal object World2Pack : MarioWorldPack {
     ) = spawnWorld2AmbientParticles(theme, phys, cameraX, out)
 
     override fun brickShardColor(theme: MarioLevelTheme): Long = world2BrickShardColor(theme)
+    override fun skidDustColor(theme: MarioLevelTheme): Long = world2SkidDustColor(theme)
 }
