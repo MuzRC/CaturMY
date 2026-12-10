@@ -1,10 +1,10 @@
 {
-  "versionCode": 56,
-  "versionName": "1.0.56",
-  "latestVersion": "1.0.56",
-  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.56/CaturMY-v1.0.56-signed.apk",
-  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.56/CaturMY-v1.0.56-signed.apk",
-  "size": 1632952,
-  "releaseNotes": "- Refactor Mario Fasa 1: pecah Builder, WorldPack, MenuScreens & SpritesRenderer",
+  "versionCode": 59,
+  "versionName": "1.0.59",
+  "latestVersion": "1.0.59",
+  "apkUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.59/CaturMY-v1.0.59-signed.apk",
+  "downloadUrl": "https://github.com/MuzRC/CaturMY/releases/download/v1.0.59/CaturMY-v1.0.59-signed.apk",
+  "size": 1649336,
+  "releaseNotes": "- Refactor Mario Fasa 2: pindah World 1 & World 2 ke folder worlds masing-masing",
   "updatedAt": "2026-12-10"
 }
