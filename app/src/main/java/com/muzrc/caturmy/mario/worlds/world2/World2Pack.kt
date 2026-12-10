@@ -72,5 +72,17 @@ internal object World2Pack : MarioWorldPack {
     ) = spawnWorld2AmbientParticles(theme, phys, cameraX, out)
 
     override fun brickShardColor(theme: MarioLevelTheme): Long = world2BrickShardColor(theme)
-    override fun skidDustColor(theme: MarioLevelTheme): Long = world2SkidDustColor(theme)
+
+    override fun skidDustColor(theme: MarioLevelTheme): Long = when (theme) {
+        MarioLevelTheme.DEEP_OCEAN -> 0xFF80DEEA
+        MarioLevelTheme.SPACE_STATION -> 0xFFB0BEC5
+        MarioLevelTheme.DRAGON_FORTRESS -> 0xFFFFAB91
+        MarioLevelTheme.CYBER_CITY -> 0xFF80D8FF
+        MarioLevelTheme.CLOCKWORK_FACTORY -> 0xFFFFCC80
+        MarioLevelTheme.ACID_SWAMP -> 0xFFA5D6A7
+        MarioLevelTheme.THUNDER_TOWER -> 0xFFCFD8DC
+        MarioLevelTheme.SAKURA_GARDEN -> 0xFFF8BBD0
+        MarioLevelTheme.GALAXY_CORE -> 0xFFB388FF
+        else -> 0xFFE0E0E0
+    }
 }

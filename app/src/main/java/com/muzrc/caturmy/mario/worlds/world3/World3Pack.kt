@@ -72,5 +72,17 @@ internal object World3Pack : MarioWorldPack {
     ) = spawnWorld3AmbientParticles(theme, phys, cameraX, out)
 
     override fun brickShardColor(theme: MarioLevelTheme): Long = world3BrickShardColor(theme)
-    override fun skidDustColor(theme: MarioLevelTheme): Long = world3SkidDustColor(theme)
+
+    override fun skidDustColor(theme: MarioLevelTheme): Long = when (theme) {
+        MarioLevelTheme.BAMBOO_VALLEY -> 0xFFC5E1A5
+        MarioLevelTheme.GOLDEN_TEMPLE -> 0xFFFFE082
+        MarioLevelTheme.CANDY_VILLAGE -> 0xFFF8BBD0
+        MarioLevelTheme.GHOST_SHIP -> 0xFFB0BEC5
+        MarioLevelTheme.VOLCANO_PEAK -> 0xFFFFAB91
+        MarioLevelTheme.DIAMOND_ICE_CAVE -> 0xFFE0F7FA
+        MarioLevelTheme.TIME_ZERO_ZONE -> 0xFF80D8FF
+        MarioLevelTheme.GOLDEN_SKY_BRIDGE -> 0xFFFFF59D
+        MarioLevelTheme.SHADOW_THRONE -> 0xFFCE93D8
+        else -> 0xFFE0E0E0
+    }
 }

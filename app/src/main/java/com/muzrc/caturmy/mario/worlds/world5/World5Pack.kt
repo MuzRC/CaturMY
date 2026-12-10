@@ -25,7 +25,7 @@ internal object World5Pack : MarioWorldPack {
     )
 
     override val settingsSummary: String =
-        "World 5 (5-1..5-9 • Medium-Pro): Shinobi (5-1), Lombong Rel (5-2), Sarkas Malam (5-3), Kota Magnet (5-4), Aurora Kutub 210s (5-5), Blok Mainan (5-6), Ribut Pasir 200s (5-7), Teras Matahari 190s (5-8), Maharaja Kosmos 175s (5-9)"
+        "World 5 (5-1..5-9 • ~3m • 2 CP): Bumbung Shinobi (5-1), Bandar Magnet (5-4), Mini Bos Penjaga Aurora 15HP (5-5), Reaktor Suria (5-8), Big Bos Maharaja Kosmos 20HP (5-9)"
 
     override fun buildLevels(): List<MarioLevelDef> = World5Levels.buildLevels()
 
@@ -72,4 +72,17 @@ internal object World5Pack : MarioWorldPack {
     ) = spawnWorld5AmbientParticles(theme, phys, cameraX, out)
 
     override fun brickShardColor(theme: MarioLevelTheme): Long = world5BrickShardColor(theme)
+
+    override fun skidDustColor(theme: MarioLevelTheme): Long = when (theme) {
+        MarioLevelTheme.SHINOBI_ROOFTOPS -> 0xFFB0BEC5
+        MarioLevelTheme.MINE_RAIL_TUNNEL -> 0xFFBCAAA4
+        MarioLevelTheme.MIDNIGHT_CIRCUS -> 0xFFFF80AB
+        MarioLevelTheme.MAGNETIC_CITY -> 0xFF80D8FF
+        MarioLevelTheme.POLAR_AURORA_PEAKS -> 0xFFB9F6CA
+        MarioLevelTheme.TOY_BLOCK_TOWN -> 0xFFFFF59D
+        MarioLevelTheme.HOURGLASS_SANDSTORM -> 0xFFFFE082
+        MarioLevelTheme.SOLAR_CORE_REACTOR -> 0xFFFFAB40
+        MarioLevelTheme.COSMIC_EMPEROR_PALACE -> 0xFFEA80FC
+        else -> 0xFFE0E0E0
+    }
 }
