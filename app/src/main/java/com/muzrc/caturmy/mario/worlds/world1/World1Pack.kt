@@ -25,7 +25,7 @@ internal object World1Pack : MarioWorldPack {
     )
 
     override val settingsSummary: String =
-        "World 1 (1-1..1-9): Graviti Ringan (1-4), Angin Gurun (1-5), Ais Licin (1-6), Musuh Agresif (1-7), Rimba (1-8), Istana Lava 240s (1-9)"
+        "World 1 (1-1..1-9 • ~1m): Graviti Ringan (1-4), Mini Bos Piramid 8HP (1-5), Ais Licin (1-6), Musuh Agresif (1-7), Rimba (1-8), Big Bos Raja Lava 12HP (1-9)"
 
     override fun buildLevels(): List<MarioLevelDef> = World1Levels.buildLevels()
 
