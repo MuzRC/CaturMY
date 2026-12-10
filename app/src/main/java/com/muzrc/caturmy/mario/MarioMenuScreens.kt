@@ -789,38 +789,8 @@ internal fun MarioSelectLevelScreen(
     }
 }
 
-internal fun levelThemeAccent(theme: MarioLevelTheme): Color {
-    return MarioWorldRegistry.findPack(theme)?.themeAccent(theme) ?: when (theme) {
-        MarioLevelTheme.BAMBOO_VALLEY -> Color(0xFF66BB6A)
-        MarioLevelTheme.GOLDEN_TEMPLE -> Color(0xFFFFD54F)
-        MarioLevelTheme.CANDY_VILLAGE -> Color(0xFFFF80AB)
-        MarioLevelTheme.GHOST_SHIP -> Color(0xFF69F0AE)
-        MarioLevelTheme.VOLCANO_PEAK -> Color(0xFFFF5722)
-        MarioLevelTheme.DIAMOND_ICE_CAVE -> Color(0xFF84FFFF)
-        MarioLevelTheme.TIME_ZERO_ZONE -> Color(0xFF40C4FF)
-        MarioLevelTheme.GOLDEN_SKY_BRIDGE -> Color(0xFFFFE082)
-        MarioLevelTheme.SHADOW_THRONE -> Color(0xFFD500F9)
-        MarioLevelTheme.GLOW_MUSHROOM_GARDEN -> Color(0xFF18FFFF)
-        MarioLevelTheme.DINO_FOSSIL_VALLEY -> Color(0xFFFF7043)
-        MarioLevelTheme.CLOUD_RAIL_VIADUCT -> Color(0xFF90CAF9)
-        MarioLevelTheme.ATLANTIS_RUINS -> Color(0xFF64FFDA)
-        MarioLevelTheme.TESLA_LAB -> Color(0xFF00E5FF)
-        MarioLevelTheme.ORIGAMI_WORLD -> Color(0xFFFFAB91)
-        MarioLevelTheme.FLOATING_LIBRARY -> Color(0xFFFFD54F)
-        MarioLevelTheme.AIRSHIP_ARMADA -> Color(0xFFFFAB40)
-        MarioLevelTheme.OMEGA_CITADEL -> Color(0xFFFF1744)
-        MarioLevelTheme.SHINOBI_ROOFTOPS -> Color(0xFFEF5350)
-        MarioLevelTheme.MINE_RAIL_TUNNEL -> Color(0xFFFFCA28)
-        MarioLevelTheme.MIDNIGHT_CIRCUS -> Color(0xFFFF5252)
-        MarioLevelTheme.MAGNETIC_CITY -> Color(0xFF448AFF)
-        MarioLevelTheme.POLAR_AURORA_PEAKS -> Color(0xFF69F0AE)
-        MarioLevelTheme.TOY_BLOCK_TOWN -> Color(0xFFFFEB3B)
-        MarioLevelTheme.HOURGLASS_SANDSTORM -> Color(0xFFFFB74D)
-        MarioLevelTheme.SOLAR_CORE_REACTOR -> Color(0xFFFF6D00)
-        MarioLevelTheme.COSMIC_EMPEROR_PALACE -> Color(0xFFE040FB)
-        else -> MarioGreen
-    }
-}
+internal fun levelThemeAccent(theme: MarioLevelTheme): Color =
+    MarioWorldRegistry.findPack(theme)?.themeAccent(theme) ?: MarioGreen
 
 internal fun difficultyAccent(difficulty: MarioDifficulty): Color = when (difficulty) {
     MarioDifficulty.EASY -> Color(0xFF69F0AE)
@@ -1128,11 +1098,9 @@ internal fun MarioSettingsScreen(
                 Text("• Kiri / Kanan: Berlari dengan momentum klasik", color = MutedText, fontSize = 12.sp)
                 Text("• Butang A (Lompat): Tekan sekejap lompat rendah, tahan untuk lompat tinggi", color = MutedText, fontSize = 12.sp)
                 Text("• Butang B (Lari / Api): Tahan untuk pecut laju, tekan untuk tembak api (Fire Mario)", color = MutedText, fontSize = 12.sp)
-                Text("• World 1 (1-1..1-9): Graviti Ringan (1-4), Angin Gurun (1-5), Ais Licin (1-6), Musuh Agresif (1-7), Rimba (1-8), Istana Lava 240s (1-9)", color = MutedText, fontSize = 11.sp)
-                Text("• World 2 (2-1..2-9): Tekanan Air (2-1), Graviti Bulan (2-2), Naga 220s (2-3), Neon (2-4), Graviti Berat (2-5), Lumut Licin (2-6), Ribut 230s (2-7), Sakura (2-8), Galaksi 200s (2-9)", color = MutedText, fontSize = 11.sp)
-                Text("• World 3 (3-1..3-9): Buluh (3-1), Beban Kuil (3-2), Karamel (3-3), Kapal Hantu (3-4), Gunung Berapi 230s (3-5), Ais Cermin (3-6), Sifar Masa (3-7), Kayangan (3-8), Maharaja Bayang 190s (3-9)", color = MutedText, fontSize = 11.sp)
-                Text("• World 4 (4-1..4-9 • Medium): Cendawan Neon (4-1), Fosil Dino (4-2), Kereta Api Awan 230s (4-3), Atlantis (4-4), Makmal Tesla 220s (4-5), Origami (4-6), Pustaka Sihir 210s (4-7), Armada Udara 200s (4-8), Kubu Omega 180s (4-9)", color = MutedText, fontSize = 11.sp)
-                Text("• World 5 (5-1..5-9 • Medium-Pro): Shinobi (5-1), Lombong Rel (5-2), Sarkas Malam (5-3), Kota Magnet (5-4), Aurora Kutub 210s (5-5), Blok Mainan (5-6), Ribut Pasir 200s (5-7), Teras Matahari 190s (5-8), Maharaja Kosmos 175s (5-9)", color = MutedText, fontSize = 11.sp)
+                MarioWorldRegistry.packs.forEach { pack ->
+                    Text("• ${pack.settingsSummary}", color = MutedText, fontSize = 11.sp)
+                }
             }
         }
     }

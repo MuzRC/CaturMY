@@ -1,7 +1,5 @@
 package com.muzrc.caturmy.mario
 
-import com.muzrc.caturmy.mario.worlds.MarioWorldRegistry
-
 import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.compose.foundation.BorderStroke
@@ -18,48 +16,33 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.LocalFireDepartment
-import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Pause
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewList
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -71,8 +54,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.nativeCanvas
@@ -80,23 +61,18 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.muzrc.caturmy.mario.worlds.MarioWorldRegistry
 import com.muzrc.caturmy.ui.theme.BorderGray
 import com.muzrc.caturmy.ui.theme.CardSurface
 import com.muzrc.caturmy.ui.theme.DeepSurface
 import com.muzrc.caturmy.ui.theme.MutedText
 import com.muzrc.caturmy.ui.theme.PureBlack
 import com.muzrc.caturmy.ui.theme.PureWhite
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
-import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.floor
 import kotlin.math.sin
 
@@ -127,7 +103,7 @@ fun MarioGameScreen(
 }
 
 // =============================================================================
-// 5. SKRIN PERMAINAN UTAMA (60FPS HD VECTOR GAMEPLAY)
+// SKRIN PERMAINAN UTAMA (60FPS HD VECTOR GAMEPLAY)
 // =============================================================================
 @Composable
 private fun MarioPlayingScreen(
@@ -227,7 +203,7 @@ private fun MarioPlayingScreen(
                     }
                 }
 
-                // Suis Kesukaran Terus di Skrin Permainan (Ketik untuk tukar MUDAH -> MEDIUM -> SUKAR secara live)
+                // Suis Kesukaran Terus di Skrin Permainan (MUDAH -> MEDIUM -> SUKAR secara live)
                 if (!uiState.isGameOver && !uiState.isAllCleared) {
                     val diffAccent = difficultyAccent(uiState.difficulty)
                     Row(
@@ -390,7 +366,6 @@ private fun MarioPlayingScreen(
                     }
 
                     if (uiState.isDevSandbox) {
-                        // Kawalan Pantas Mod Ujian (Kebal Musuh + Tukar Kuasa + Tukar Dunia)
                         OutlinedButton(
                             onClick = { viewModel.setDevGodMode(!uiState.devGodMode) },
                             modifier = Modifier.fillMaxWidth(),
@@ -441,7 +416,10 @@ private fun MarioPlayingScreen(
                         ) {
                             Icon(Icons.Default.ViewList, contentDescription = null, modifier = Modifier.size(16.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Lompat ke Dunia Lain (1-1..${MarioLevels.codeForIndex(MarioLevels.TOTAL_LEVELS - 1)})", fontWeight = FontWeight.Bold)
+                            Text(
+                                text = "Lompat ke Dunia Lain (1-1..${MarioLevels.codeForIndex(MarioLevels.TOTAL_LEVELS - 1)})",
+                                fontWeight = FontWeight.Bold
+                            )
                         }
                     }
 
@@ -607,7 +585,12 @@ private fun MarioHudTopBar(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                 Icon(Icons.Default.Favorite, contentDescription = "Nyawa", tint = MarioRed, modifier = Modifier.size(14.dp))
-                Text(if (uiState.isDevSandbox) "×∞" else "×${uiState.lives}", color = if (uiState.isDevSandbox) Color(0xFF69F0AE) else PureWhite, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+                Text(
+                    text = if (uiState.isDevSandbox) "×∞" else "×${uiState.lives}",
+                    color = if (uiState.isDevSandbox) Color(0xFF69F0AE) else PureWhite,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp
+                )
             }
             Box(
                 modifier = Modifier
@@ -678,7 +661,7 @@ private fun MarioControlCircle(
 }
 
 // =============================================================================
-// ENJIN LUKISAN VEKTOR HD SUPER MARIO (45 TEMA DUNIA, PARALLAX, 3D SHADING)
+// KANVAS UTAMA SUPER MARIO (DELEGASI VISUAL PENUH KE MARIO WORLD REGISTRY)
 // =============================================================================
 @Composable
 private fun MarioWorldCanvas(
@@ -707,162 +690,20 @@ private fun MarioWorldCanvas(
         val startCol = floor(camX).toInt().coerceAtLeast(0)
         val endCol = (startCol + visibleCols).coerceAtMost(uiState.levelDef.widthCols - 1)
         val theme = uiState.levelDef.theme
-
-        // 1. Latar Belakang Parallax Berwarna HD (45 Tema)
         val worldPack = MarioWorldRegistry.findPack(theme)
+
+        // 1. Latar Belakang Parallax Berwarna HD ikut WorldPack
         if (worldPack != null) {
             with(worldPack) {
                 drawParallaxBackground(theme, camX, tilePx, uiState.animTime)
             }
-        } else {
-            drawWorldParallaxBackground(theme, camX, tilePx, uiState.animTime)
         }
 
-        // 2. Kesan dasar dunia (Lava/Magma, Lautan Awan, Arus Dasar Laut)
+        // 2. Kesan dasar dunia (Lava/Magma, Lautan Awan, Asid, Plasma, dll.)
         if (worldPack != null) {
             with(worldPack) {
                 drawFloorHazard(theme, camX, tilePx, uiState.animTime)
             }
-        } else when (theme) {
-            MarioLevelTheme.VOLCANO_PEAK -> {
-                val lavaTop = (MarioLevels.ROWS - 1.35f) * tilePx
-                val wave = sin(uiState.animTime * 7.2f) * (tilePx * 0.09f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xFFFFF176), Color(0xFFFF5722), Color(0xFF6D1B07))),
-                    topLeft = Offset(0f, lavaTop + wave),
-                    size = Size(size.width, size.height - lavaTop + tilePx)
-                )
-            }
-            MarioLevelTheme.GHOST_SHIP -> {
-                // Laut malam bergelora di bawah dek kapal lanun
-                val seaTop = (MarioLevels.ROWS - 1.28f) * tilePx
-                val wave = sin(uiState.animTime * 5.0f) * (tilePx * 0.12f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xDD00695C), Color(0xEE00332E), Color(0xFF001414))),
-                    topLeft = Offset(0f, seaTop + wave),
-                    size = Size(size.width, size.height - seaTop + tilePx)
-                )
-                drawLine(
-                    color = Color(0xAA69F0AE),
-                    start = Offset(0f, seaTop + wave + 2f),
-                    end = Offset(size.width, seaTop + wave + 2f),
-                    strokeWidth = 2.8f
-                )
-            }
-            MarioLevelTheme.GOLDEN_SKY_BRIDGE -> {
-                // Lautan awan senja emas di bawah jambatan kayangan
-                val cloudFloorY = (MarioLevels.ROWS - 0.55f) * tilePx
-                val span = tilePx * 4.5f
-                val shift = (camX * tilePx * 0.5f) % span
-                for (i in -1..((size.width / span).toInt() + 3)) {
-                    val cx = i * span - shift
-                    drawCircle(Color(0xCCFFE082), radius = tilePx * 1.4f, center = Offset(cx, cloudFloorY))
-                    drawCircle(Color(0xDDFFF8E1), radius = tilePx * 1.15f, center = Offset(cx + tilePx * 1.8f, cloudFloorY + tilePx * 0.25f))
-                }
-            }
-            MarioLevelTheme.SHADOW_THRONE -> {
-                // Jurang api bayang ungu-merah gerhana
-                val shadowTop = (MarioLevels.ROWS - 1.32f) * tilePx
-                val wave = sin(uiState.animTime * 7.8f) * (tilePx * 0.11f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xEED500F9), Color(0xEE880E4F), Color(0xFF12001A))),
-                    topLeft = Offset(0f, shadowTop + wave),
-                    size = Size(size.width, size.height - shadowTop + tilePx)
-                )
-                drawLine(
-                    color = Color(0xCCFF1744),
-                    start = Offset(0f, shadowTop + wave + 2f),
-                    end = Offset(size.width, shadowTop + wave + 2f),
-                    strokeWidth = 3f
-                )
-            }
-            MarioLevelTheme.CLOUD_RAIL_VIADUCT -> {
-                // Lautan awan putih laju di bawah jejambat kereta api
-                val cloudFloorY = (MarioLevels.ROWS - 0.55f) * tilePx
-                val span = tilePx * 4.5f
-                val shift = ((camX * tilePx * 0.5f) - uiState.animTime * 48f) % span
-                for (i in -2..((size.width / span).toInt() + 4)) {
-                    val cx = i * span - shift
-                    drawCircle(Color(0xCCFFFFFF), radius = tilePx * 1.35f, center = Offset(cx, cloudFloorY))
-                    drawCircle(Color(0xDDE3F2FD), radius = tilePx * 1.10f, center = Offset(cx + tilePx * 1.8f, cloudFloorY + tilePx * 0.22f))
-                }
-            }
-            MarioLevelTheme.ATLANTIS_RUINS -> {
-                // Air biru firus bercahaya di dasar runtuhan Atlantis
-                val aquaTop = (MarioLevels.ROWS - 1.20f) * tilePx
-                val wave = sin(uiState.animTime * 4.2f) * (tilePx * 0.08f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0x7764FFDA), Color(0xBB00695C), Color(0xEE002429))),
-                    topLeft = Offset(0f, aquaTop + wave),
-                    size = Size(size.width, size.height - aquaTop + tilePx)
-                )
-                drawLine(
-                    color = Color(0xAA80DEEA),
-                    start = Offset(0f, aquaTop + wave + 2f),
-                    end = Offset(size.width, aquaTop + wave + 2f),
-                    strokeWidth = 2.6f
-                )
-            }
-            MarioLevelTheme.AIRSHIP_ARMADA -> {
-                // Awan ribut senja gelap bergulung di bawah kapal udara
-                val cloudFloorY = (MarioLevels.ROWS - 0.55f) * tilePx
-                val span = tilePx * 4.6f
-                val shift = ((camX * tilePx * 0.55f) + uiState.animTime * 40f) % span
-                for (i in -1..((size.width / span).toInt() + 3)) {
-                    val cx = i * span - shift
-                    drawCircle(Color(0xCC37474F), radius = tilePx * 1.45f, center = Offset(cx, cloudFloorY))
-                    drawCircle(Color(0xDD4E342E), radius = tilePx * 1.15f, center = Offset(cx + tilePx * 1.9f, cloudFloorY + tilePx * 0.25f))
-                }
-            }
-            MarioLevelTheme.OMEGA_CITADEL -> {
-                // Jurang plasma dimensi emas-merah-biru di Kubu Omega
-                val omegaTop = (MarioLevels.ROWS - 1.32f) * tilePx
-                val wave = sin(uiState.animTime * 8.2f) * (tilePx * 0.11f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xEEFFD54F), Color(0xEEFF1744), Color(0xFF0B0A28))),
-                    topLeft = Offset(0f, omegaTop + wave),
-                    size = Size(size.width, size.height - omegaTop + tilePx)
-                )
-                drawLine(
-                    color = Color(0xDD00E5FF),
-                    start = Offset(0f, omegaTop + wave + 2f),
-                    end = Offset(size.width, omegaTop + wave + 2f),
-                    strokeWidth = 3f
-                )
-            }
-            MarioLevelTheme.SOLAR_CORE_REACTOR -> {
-                // Lautan plasma suria menyala di bawah Reaktor Matahari
-                val solarTop = (MarioLevels.ROWS - 1.35f) * tilePx
-                val wave = sin(uiState.animTime * 8.6f) * (tilePx * 0.12f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xEEFFF59D), Color(0xEEFF6D00), Color(0xFFB71C1C))),
-                    topLeft = Offset(0f, solarTop + wave),
-                    size = Size(size.width, size.height - solarTop + tilePx)
-                )
-                drawLine(
-                    color = Color(0xEEFFFFFF),
-                    start = Offset(0f, solarTop + wave + 2f),
-                    end = Offset(size.width, solarTop + wave + 2f),
-                    strokeWidth = 3.2f
-                )
-            }
-            MarioLevelTheme.COSMIC_EMPEROR_PALACE -> {
-                // Jurang lohong hitam & cakera akresi emas-putih Istana Maharaja Kosmos
-                val voidTop = (MarioLevels.ROWS - 1.34f) * tilePx
-                val wave = sin(uiState.animTime * 7.6f) * (tilePx * 0.11f)
-                drawRect(
-                    brush = Brush.verticalGradient(listOf(Color(0xDDFFD54F), Color(0xDD7C4DFF), Color(0xFF05020C))),
-                    topLeft = Offset(0f, voidTop + wave),
-                    size = Size(size.width, size.height - voidTop + tilePx)
-                )
-                drawLine(
-                    color = Color(0xEEFFFFFF),
-                    start = Offset(0f, voidTop + wave + 2f),
-                    end = Offset(size.width, voidTop + wave + 2f),
-                    strokeWidth = 2.8f
-                )
-            }
-            else -> Unit
         }
 
         // 3. Tiang Bendera & Istana Penamat di hujung tahap
@@ -936,7 +777,7 @@ private fun MarioWorldCanvas(
             drawHdMario(p, (p.x - camX) * tilePx, p.y * tilePx, tilePx)
         }
 
-        // 10. Zarah Percikan, Serpihan Bata, Syiling Pop, Kelip-kelip/Buih/Magma & Teks Skor
+        // 10. Zarah Percikan, Serpihan Bata, Syiling Pop, Zarah Persekitaran & Teks Skor
         uiState.particles.forEach { pt ->
             val px = (pt.x - camX) * tilePx
             val py = pt.y * tilePx
@@ -959,1091 +800,12 @@ private fun MarioWorldCanvas(
                     val handledByWorld = pt.noGravity && worldPack != null && with(worldPack) {
                         drawAmbientParticle(theme, px, py, s, col, alpha)
                     }
-                    if (!handledByWorld) when {
-                        (theme == MarioLevelTheme.DEEP_OCEAN ||
-                            theme == MarioLevelTheme.ACID_SWAMP ||
-                            theme == MarioLevelTheme.ATLANTIS_RUINS) && pt.noGravity -> {
-                            drawCircle(col, radius = s * 0.65f, center = Offset(px, py), style = Stroke(width = 2.2f))
-                        }
-                        (theme == MarioLevelTheme.JUNGLE_NIGHT ||
-                            theme == MarioLevelTheme.GALAXY_CORE ||
-                            theme == MarioLevelTheme.GOLDEN_TEMPLE ||
-                            theme == MarioLevelTheme.GOLDEN_SKY_BRIDGE ||
-                            theme == MarioLevelTheme.SHADOW_THRONE ||
-                            theme == MarioLevelTheme.GLOW_MUSHROOM_GARDEN ||
-                            theme == MarioLevelTheme.FLOATING_LIBRARY ||
-                            theme == MarioLevelTheme.OMEGA_CITADEL ||
-                            theme == MarioLevelTheme.MINE_RAIL_TUNNEL ||
-                            theme == MarioLevelTheme.POLAR_AURORA_PEAKS ||
-                            theme == MarioLevelTheme.SOLAR_CORE_REACTOR ||
-                            theme == MarioLevelTheme.COSMIC_EMPEROR_PALACE) && pt.noGravity -> {
-                            drawCircle(col.copy(alpha = alpha * 0.4f), radius = s * 1.35f, center = Offset(px, py))
-                            drawCircle(col, radius = s * 0.55f, center = Offset(px, py))
-                        }
-                        (theme == MarioLevelTheme.CYBER_CITY ||
-                            theme == MarioLevelTheme.TIME_ZERO_ZONE ||
-                            theme == MarioLevelTheme.TESLA_LAB ||
-                            theme == MarioLevelTheme.MAGNETIC_CITY ||
-                            theme == MarioLevelTheme.HOURGLASS_SANDSTORM) && pt.noGravity -> {
-                            drawLine(
-                                color = col,
-                                start = Offset(px - s * 1.6f, py),
-                                end = Offset(px + s * 1.6f, py),
-                                strokeWidth = (s * 0.45f).coerceAtLeast(2f),
-                                cap = StrokeCap.Round
-                            )
-                        }
-                        (theme == MarioLevelTheme.CLOCKWORK_FACTORY ||
-                            theme == MarioLevelTheme.CLOUD_RAIL_VIADUCT ||
-                            theme == MarioLevelTheme.AIRSHIP_ARMADA) && pt.noGravity -> {
-                            drawCircle(col.copy(alpha = alpha * 0.55f), radius = s * 0.9f, center = Offset(px, py))
-                        }
-                        theme == MarioLevelTheme.ORIGAMI_WORLD && pt.noGravity -> {
-                            val tri = Path().apply {
-                                moveTo(px, py - s * 0.72f)
-                                lineTo(px + s * 0.78f, py + s * 0.52f)
-                                lineTo(px - s * 0.68f, py + s * 0.36f)
-                                close()
-                            }
-                            drawPath(tri, col)
-                        }
-                        (theme == MarioLevelTheme.THUNDER_TOWER || theme == MarioLevelTheme.GHOST_SHIP) && pt.noGravity -> {
-                            drawLine(
-                                color = col,
-                                start = Offset(px, py),
-                                end = Offset(px - s * 1.1f, py + s * 1.5f),
-                                strokeWidth = 2.2f,
-                                cap = StrokeCap.Round
-                            )
-                        }
-                        (theme == MarioLevelTheme.SAKURA_GARDEN ||
-                            theme == MarioLevelTheme.BAMBOO_VALLEY ||
-                            theme == MarioLevelTheme.SHINOBI_ROOFTOPS) && pt.noGravity -> {
-                            drawOval(col, Offset(px - s * 0.75f, py - s * 0.40f), Size(s * 1.5f, s * 0.80f))
-                        }
-                        (theme == MarioLevelTheme.CANDY_VILLAGE || theme == MarioLevelTheme.MIDNIGHT_CIRCUS) && pt.noGravity -> {
-                            drawCircle(col, radius = s * 0.52f, center = Offset(px, py))
-                        }
-                        theme == MarioLevelTheme.DIAMOND_ICE_CAVE && pt.noGravity -> {
-                            val d = Path().apply {
-                                moveTo(px, py - s * 0.75f)
-                                lineTo(px + s * 0.55f, py)
-                                lineTo(px, py + s * 0.75f)
-                                lineTo(px - s * 0.55f, py)
-                                close()
-                            }
-                            drawPath(d, col)
-                        }
-                        else -> {
-                            drawRect(col, Offset(px - s / 2f, py - s / 2f), Size(s, s))
-                        }
+                    if (!handledByWorld) {
+                        drawRect(col, Offset(px - s / 2f, py - s / 2f), Size(s, s))
                     }
                 }
             }
         }
-    }
-}
-
-private fun DrawScope.drawWorldParallaxBackground(
-    theme: MarioLevelTheme,
-    camX: Float,
-    tilePx: Float,
-    animTime: Float
-) {
-    val floorY = (MarioLevels.ROWS - 2) * tilePx
-    when (theme) {
-        // WORLD 3-1: LEMBAH BULUH BERKABUS
-        MarioLevelTheme.BAMBOO_VALLEY -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF0A2E22), Color(0xFF1E5C45), Color(0xFF66A88A))),
-                size = size
-            )
-            // Kabus pagi zamrud di kaki lembah
-            val mistWave = sin(animTime * 1.1f) * tilePx * 0.25f
-            drawOval(
-                color = Color(0x30E8F5E9),
-                topLeft = Offset(-tilePx * 2f, floorY - tilePx * 3.2f + mistWave),
-                size = Size(size.width + tilePx * 4f, tilePx * 2.6f)
-            )
-            // Batang buluh tinggi beruas parallax
-            val bSpan = tilePx * 7.5f
-            val bShift = (camX * tilePx * 0.34f) % bSpan
-            for (i in -1..7) {
-                val bx = i * bSpan - bShift + tilePx * 1.2f
-                val sway = sin(animTime * 1.6f + i) * tilePx * 0.14f
-                val stalkW = tilePx * (if (i % 2 == 0) 0.52f else 0.38f)
-                val stalkCol = if (i % 2 == 0) Color(0xFF2E7D32) else Color(0xFF1B5E20)
-                drawRect(stalkCol, Offset(bx + sway * 0.5f, 0f), Size(stalkW, floorY))
-                // Ruas-ruas buluh
-                for (seg in 1..6) {
-                    val sy = seg * tilePx * 1.85f
-                    if (sy < floorY) {
-                        drawLine(
-                            color = Color(0xFF81C784),
-                            start = Offset(bx + sway * 0.5f - 2f, sy),
-                            end = Offset(bx + sway * 0.5f + stalkW + 2f, sy),
-                            strokeWidth = 2.6f
-                        )
-                    }
-                }
-                // Rumpun daun buluh di atas
-                drawOval(Color(0xAA43A047), Offset(bx - tilePx * 0.8f + sway, tilePx * 1.8f), Size(tilePx * 1.6f, tilePx * 0.48f))
-                drawOval(Color(0xAA66BB6A), Offset(bx + stalkW * 0.5f + sway, tilePx * 2.6f), Size(tilePx * 1.5f, tilePx * 0.44f))
-            }
-        }
-
-        // WORLD 3-2: KUIL EMAS PURBA
-        MarioLevelTheme.GOLDEN_TEMPLE -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF140D05), Color(0xFF2C1E0C), Color(0xFF473114))),
-                size = size
-            )
-            // Tiang kuil purba berukir emas + obor api biru parallax
-            val pSpan = tilePx * 11f
-            val pShift = (camX * tilePx * 0.30f) % pSpan
-            val torchPulse = 0.55f + 0.35f * sin(animTime * 5.8f)
-            for (i in -1..5) {
-                val px = i * pSpan - pShift
-                drawRect(Color(0xFF3A2710), Offset(px, 0f), Size(tilePx * 2.2f, floorY))
-                drawRect(Color(0x66FFD54F), Offset(px + tilePx * 0.2f, 0f), Size(tilePx * 0.16f, floorY))
-                drawRect(Color(0x66FFD54F), Offset(px + tilePx * 1.84f, 0f), Size(tilePx * 0.16f, floorY))
-                // Gerbang ukiran emas di antara tiang
-                drawRect(Color(0x28FFD54F), Offset(px + tilePx * 3.6f, floorY - tilePx * 5.0f), Size(tilePx * 3.8f, tilePx * 5.0f))
-                // Obor api biru menyala
-                val tx = px + tilePx * 5.5f
-                val ty = tilePx * 4.5f
-                drawCircle(Color(0xFF40C4FF).copy(alpha = torchPulse * 0.45f), radius = tilePx * 1.45f, center = Offset(tx, ty))
-                drawCircle(Color(0xFF80D8FF).copy(alpha = torchPulse * 0.85f), radius = tilePx * 0.48f, center = Offset(tx, ty))
-            }
-        }
-
-        // WORLD 3-3: KAMPUNG GULA-GULA
-        MarioLevelTheme.CANDY_VILLAGE -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFFFFB2D9), Color(0xFFFFD8EC), Color(0xFFB3E5FC))),
-                size = size
-            )
-            // Awan gula kapas pastel
-            val cSpan = tilePx * 13f
-            val cShift = ((camX * tilePx * 0.18f) + animTime * 10f) % cSpan
-            for (i in -1..4) {
-                val cx = i * cSpan - cShift + tilePx * 2f
-                val cy = if (i % 2 == 0) tilePx * 2.1f else tilePx * 3.3f
-                drawCircle(Color(0xDDFFF0F6), radius = tilePx * 0.85f, center = Offset(cx, cy))
-                drawCircle(Color(0xEEFFFFFF), radius = tilePx * 1.05f, center = Offset(cx + tilePx * 0.8f, cy - tilePx * 0.2f))
-                drawCircle(Color(0xDDFFF0F6), radius = tilePx * 0.80f, center = Offset(cx + tilePx * 1.6f, cy))
-            }
-            // Bukit kek beraising + pokok lolipop parallax
-            val hSpan = tilePx * 15f
-            val hShift = (camX * tilePx * 0.36f) % hSpan
-            for (i in -1..4) {
-                val hx = i * hSpan - hShift
-                val cake = Path().apply {
-                    moveTo(hx, floorY)
-                    quadraticTo(hx + hSpan * 0.45f, floorY - tilePx * 5.0f, hx + hSpan * 0.90f, floorY)
-                    close()
-                }
-                drawPath(cake, if (i % 2 == 0) Color(0xFFF48FB1) else Color(0xFFCE93D8))
-                // Pokok lolipop
-                val lx = hx + tilePx * 2.6f
-                val ly = floorY - tilePx * 3.6f
-                drawRect(PureWhite, Offset(lx - tilePx * 0.12f, ly), Size(tilePx * 0.24f, tilePx * 3.6f))
-                val lolliCol = if (i % 2 == 0) Color(0xFFFF4081) else Color(0xFF29B6F6)
-                drawCircle(lolliCol, radius = tilePx * 0.95f, center = Offset(lx, ly))
-                drawCircle(PureWhite, radius = tilePx * 0.55f, center = Offset(lx, ly), style = Stroke(width = 3.5f))
-            }
-        }
-
-        // WORLD 3-4: KAPAL HANTU LANUN
-        MarioLevelTheme.GHOST_SHIP -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF030B14), Color(0xFF0A1F2E), Color(0xFF103642))),
-                size = size
-            )
-            // Bulan sabit hantu di langit malam
-            val moonX = size.width * 0.78f
-            val moonY = tilePx * 2.4f
-            drawCircle(Color(0x3369F0AE), radius = tilePx * 2.4f, center = Offset(moonX, moonY))
-            drawCircle(Color(0xDDE0F2F1), radius = tilePx * 1.15f, center = Offset(moonX, moonY))
-            drawCircle(Color(0xFF071521), radius = tilePx * 0.98f, center = Offset(moonX + tilePx * 0.42f, moonY - tilePx * 0.15f))
-
-            // Tiang layar koyak & tanglung hijau parallax
-            val mSpan = tilePx * 14f
-            val mShift = (camX * tilePx * 0.30f) % mSpan
-            val lanternPulse = 0.60f + 0.35f * sin(animTime * 4.5f)
-            for (i in -1..4) {
-                val mx = i * mSpan - mShift + tilePx * 3f
-                // Tiang layar kayu gelap
-                drawRect(Color(0xFF1B120D), Offset(mx, tilePx * 1.2f), Size(tilePx * 0.65f, floorY - tilePx * 1.2f))
-                drawRect(Color(0xFF1B120D), Offset(mx - tilePx * 2.8f, tilePx * 3.0f), Size(tilePx * 6.2f, tilePx * 0.35f))
-                // Layar koyak kelabu kehijauan
-                val sail = Path().apply {
-                    moveTo(mx - tilePx * 2.5f, tilePx * 3.35f)
-                    lineTo(mx + tilePx * 3.1f, tilePx * 3.35f)
-                    lineTo(mx + tilePx * 2.4f, tilePx * 7.8f)
-                    lineTo(mx + tilePx * 0.6f, tilePx * 6.9f)
-                    lineTo(mx - tilePx * 1.0f, tilePx * 8.1f)
-                    lineTo(mx - tilePx * 2.2f, tilePx * 6.8f)
-                    close()
-                }
-                drawPath(sail, Color(0x5537474F))
-                // Tanglung hijau menyala tergantung di palang layar
-                val lx = mx + tilePx * 2.9f
-                val ly = tilePx * 4.2f
-                drawCircle(Color(0xFF69F0AE).copy(alpha = lanternPulse * 0.45f), radius = tilePx * 1.15f, center = Offset(lx, ly))
-                drawCircle(Color(0xFFB9F6CA).copy(alpha = lanternPulse), radius = tilePx * 0.32f, center = Offset(lx, ly))
-            }
-        }
-
-        // WORLD 3-5: PUNCAK GUNUNG BERAPI
-        MarioLevelTheme.VOLCANO_PEAK -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF140505), Color(0xFF3E1008), Color(0xFF7A220B))),
-                size = size
-            )
-            // Gunung berapi meletus dengan aliran lahar menyala parallax
-            val vSpan = tilePx * 18f
-            val vShift = (camX * tilePx * 0.24f) % vSpan
-            val eruptGlow = 0.55f + 0.40f * sin(animTime * 5.0f)
-            for (i in -1..3) {
-                val vx = i * vSpan - vShift
-                val peakX = vx + tilePx * 7.5f
-                val peakY = floorY - tilePx * 7.0f
-                // Cahaya letusan kawah
-                drawCircle(Color(0xFFFF5722).copy(alpha = eruptGlow * 0.45f), radius = tilePx * 2.8f, center = Offset(peakX, peakY))
-                drawCircle(Color(0xFFFFD54F).copy(alpha = eruptGlow * 0.65f), radius = tilePx * 1.2f, center = Offset(peakX, peakY))
-                // Badan gunung berapi
-                val volc = Path().apply {
-                    moveTo(vx, floorY)
-                    lineTo(peakX - tilePx * 1.2f, peakY)
-                    lineTo(peakX + tilePx * 1.2f, peakY)
-                    lineTo(vx + tilePx * 15f, floorY)
-                    close()
-                }
-                drawPath(volc, Color(0xFF2B0E0A))
-                // Sungai lahar mengalir turun di lereng
-                val stream = Path().apply {
-                    moveTo(peakX - tilePx * 0.4f, peakY)
-                    lineTo(peakX + tilePx * 0.4f, peakY)
-                    lineTo(peakX + tilePx * 1.4f, floorY)
-                    lineTo(peakX - tilePx * 0.6f, floorY)
-                    close()
-                }
-                drawPath(stream, Color(0xBBFF5722))
-            }
-        }
-
-        // WORLD 3-6: GUA BERLIAN AIS
-        MarioLevelTheme.DIAMOND_ICE_CAVE -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF041424), Color(0xFF0B2F4A), Color(0xFF154E70))),
-                size = size
-            )
-            // Stalaktit ais di siling & kluster berlian ais berkilau parallax
-            val cSpan = tilePx * 11f
-            val cShift = (camX * tilePx * 0.30f) % cSpan
-            val gleam = 0.55f + 0.40f * sin(animTime * 3.8f)
-            for (i in -1..5) {
-                val cx = i * cSpan - cShift + tilePx * 1.5f
-                // Stalaktit ais tergantung dari atas
-                val icicle = Path().apply {
-                    moveTo(cx, 0f)
-                    lineTo(cx + tilePx * 1.2f, 0f)
-                    lineTo(cx + tilePx * 0.6f, tilePx * 3.2f)
-                    close()
-                }
-                drawPath(icicle, Color(0x5584FFFF))
-                // Kluster berlian besar di latar bawah
-                val gem = Path().apply {
-                    moveTo(cx + tilePx * 3.0f, floorY)
-                    lineTo(cx + tilePx * 3.9f, floorY - tilePx * 4.2f)
-                    lineTo(cx + tilePx * 4.8f, floorY)
-                    close()
-                }
-                drawPath(gem, Color(0x4400E5FF))
-                drawPath(gem, Color(0xFF84FFFF).copy(alpha = gleam), style = Stroke(width = 2.6f))
-            }
-        }
-
-        // WORLD 3-7: ZON SIFAR MASA
-        MarioLevelTheme.TIME_ZERO_ZONE -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF060B24), Color(0xFF10224F), Color(0xFF2A3B6E))),
-                size = size
-            )
-            // Jam dimensi gergasi berputar di langit ruang masa
-            val cSpan = tilePx * 15f
-            val cShift = (camX * tilePx * 0.22f) % cSpan
-            for (i in -1..3) {
-                val cx = i * cSpan - cShift + tilePx * 6.5f
-                val cy = tilePx * 4.6f
-                val r = tilePx * 2.5f
-                drawCircle(Color(0x2240C4FF), radius = r * 1.15f, center = Offset(cx, cy))
-                drawCircle(Color(0x88FFD54F), radius = r, center = Offset(cx, cy), style = Stroke(width = 3.2f))
-                drawCircle(Color(0x5540C4FF), radius = r * 0.78f, center = Offset(cx, cy), style = Stroke(width = 2.0f))
-                // Jarum jam & minit bergerak
-                val minAng = animTime * 1.8f + i
-                val hrAng = animTime * 0.35f + i
-                drawLine(
-                    color = Color(0xDDFFD54F),
-                    start = Offset(cx, cy),
-                    end = Offset(cx + cos(minAng) * (r * 0.80f), cy + sin(minAng) * (r * 0.80f)),
-                    strokeWidth = 3f,
-                    cap = StrokeCap.Round
-                )
-                drawLine(
-                    color = Color(0xDD80D8FF),
-                    start = Offset(cx, cy),
-                    end = Offset(cx + cos(hrAng) * (r * 0.52f), cy + sin(hrAng) * (r * 0.52f)),
-                    strokeWidth = 4f,
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-
-        // WORLD 3-8: JAMBATAN LANGIT EMAS
-        MarioLevelTheme.GOLDEN_SKY_BRIDGE -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF3E1F47), Color(0xFFD97724), Color(0xFFFFE082))),
-                size = size
-            )
-            // Pancaran cahaya suria kayangan
-            val sunX = size.width * 0.52f
-            val sunY = tilePx * 3.0f
-            drawCircle(Color(0x38FFF59D), radius = tilePx * 3.8f, center = Offset(sunX, sunY))
-            drawCircle(Color(0xDDFFFDE7), radius = tilePx * 1.5f, center = Offset(sunX, sunY))
-
-            // Menara kota kayangan emas di atas awan parallax
-            val tSpan = tilePx * 14f
-            val tShift = (camX * tilePx * 0.26f) % tSpan
-            for (i in -1..4) {
-                val tx = i * tSpan - tShift + tilePx * 2f
-                drawRect(Color(0x77FFE082), Offset(tx, floorY - tilePx * 5.2f), Size(tilePx * 2.2f, tilePx * 5.2f))
-                val dome = Path().apply {
-                    moveTo(tx - tilePx * 0.2f, floorY - tilePx * 5.2f)
-                    lineTo(tx + tilePx * 1.1f, floorY - tilePx * 7.4f)
-                    lineTo(tx + tilePx * 2.4f, floorY - tilePx * 5.2f)
-                    close()
-                }
-                drawPath(dome, Color(0xAAFFD54F))
-                drawCloud(tx + tilePx * 1.1f, floorY - tilePx * 1.3f, tilePx * 1.05f)
-            }
-        }
-
-        // WORLD 3-9: TAKHTA MAHARAJA BAYANG
-        MarioLevelTheme.SHADOW_THRONE -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF050008), Color(0xFF1F032B), Color(0xFF4A0726))),
-                size = size
-            )
-            // Bulan gerhana merah gergasi di langit takhta
-            val moonX = size.width * 0.70f
-            val moonY = tilePx * 3.5f
-            val eclipsePulse = 1f + sin(animTime * 2.8f) * 0.06f
-            drawCircle(Color(0x55FF1744), radius = tilePx * 3.3f * eclipsePulse, center = Offset(moonX, moonY))
-            drawCircle(Color(0xDDFF1744), radius = tilePx * 2.0f, center = Offset(moonX, moonY))
-            drawCircle(Color(0xFF090010), radius = tilePx * 1.72f, center = Offset(moonX, moonY))
-
-            // Kilat ungu Maharaja Bayang sekali-sekala
-            val flashPhase = sin(animTime * 2.3f) * sin(animTime * 7.1f)
-            if (flashPhase > 0.87f) {
-                drawRect(Color(0x28EA80FC), size = size)
-                val boltX = size.width * 0.34f
-                val bolt = Path().apply {
-                    moveTo(boltX, 0f)
-                    lineTo(boltX + tilePx * 0.7f, tilePx * 2.8f)
-                    lineTo(boltX - tilePx * 0.3f, tilePx * 3.4f)
-                    lineTo(boltX + tilePx * 0.9f, tilePx * 6.8f)
-                }
-                drawPath(bolt, Color(0xEEF3E5F5), style = Stroke(width = 4f))
-            }
-
-            // Menara runcing istana bayang gelap parallax
-            val sSpan = tilePx * 11f
-            val sShift = (camX * tilePx * 0.36f) % sSpan
-            for (i in -1..5) {
-                val sx = i * sSpan - sShift
-                drawRect(Color(0xAA0C0214), Offset(sx, floorY - tilePx * 6.0f), Size(tilePx * 2.4f, tilePx * 6.0f))
-                val spire = Path().apply {
-                    moveTo(sx - tilePx * 0.25f, floorY - tilePx * 6.0f)
-                    lineTo(sx + tilePx * 1.2f, floorY - tilePx * 8.6f)
-                    lineTo(sx + tilePx * 2.65f, floorY - tilePx * 6.0f)
-                    close()
-                }
-                drawPath(spire, Color(0xCC0C0214))
-                drawLine(Color(0x66D500F9), Offset(sx + tilePx * 1.2f, floorY - tilePx * 8.6f), Offset(sx + tilePx * 1.2f, floorY), strokeWidth = 2f)
-            }
-        }
-
-        // WORLD 4-1: TAMAN CENDAWAN BERCAHAYA
-        MarioLevelTheme.GLOW_MUSHROOM_GARDEN -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF0A0E2B), Color(0xFF1D1B54), Color(0xFF392878))),
-                size = size
-            )
-            // Cendawan gergasi neon bercahaya parallax
-            val mSpan = tilePx * 11f
-            val mShift = (camX * tilePx * 0.34f) % mSpan
-            val glow = 0.60f + 0.35f * sin(animTime * 3.4f)
-            for (i in -1..5) {
-                val mx = i * mSpan - mShift + tilePx * 2f
-                val stemH = tilePx * (if (i % 2 == 0) 4.6f else 3.4f)
-                val capW = tilePx * (if (i % 2 == 0) 4.2f else 3.2f)
-                val capCol = if (i % 2 == 0) Color(0xFF00B8D4) else Color(0xFFAA00FF)
-                val spotCol = if (i % 2 == 0) Color(0xFF84FFFF) else Color(0xFFEA80FC)
-                // Batang cendawan
-                drawRect(Color(0xAA4A3B7C), Offset(mx + capW * 0.35f, floorY - stemH), Size(capW * 0.30f, stemH))
-                // Aura cahaya bawah tudung
-                drawCircle(capCol.copy(alpha = glow * 0.25f), radius = capW * 0.72f, center = Offset(mx + capW * 0.5f, floorY - stemH))
-                // Tudung cendawan neon
-                drawOval(capCol.copy(alpha = 0.85f), Offset(mx, floorY - stemH - tilePx * 1.4f), Size(capW, tilePx * 2.1f))
-                // Bintik-bintik bercahaya pada tudung
-                drawCircle(spotCol.copy(alpha = glow), radius = tilePx * 0.28f, center = Offset(mx + capW * 0.30f, floorY - stemH - tilePx * 0.55f))
-                drawCircle(spotCol.copy(alpha = glow), radius = tilePx * 0.22f, center = Offset(mx + capW * 0.66f, floorY - stemH - tilePx * 0.65f))
-                drawCircle(spotCol.copy(alpha = glow), radius = tilePx * 0.18f, center = Offset(mx + capW * 0.50f, floorY - stemH - tilePx * 1.05f))
-            }
-        }
-
-        // WORLD 4-2: LEMBAH FOSIL DINO
-        MarioLevelTheme.DINO_FOSSIL_VALLEY -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF3E180A), Color(0xFFA8421B), Color(0xFFE6995C))),
-                size = size
-            )
-            // Matahari prasejarah besar
-            val sunX = size.width * 0.76f
-            val sunY = tilePx * 2.8f
-            drawCircle(Color(0x33FFD180), radius = tilePx * 3.0f, center = Offset(sunX, sunY))
-            drawCircle(Color(0xDDFFE0B2), radius = tilePx * 1.45f, center = Offset(sunX, sunY))
-
-            // Tebing mesa batu merah + tulang rusuk dinosaur gergasi parallax
-            val dSpan = tilePx * 16f
-            val dShift = (camX * tilePx * 0.28f) % dSpan
-            for (i in -1..3) {
-                val dx = i * dSpan - dShift
-                // Tebing batu merah
-                val mesa = Path().apply {
-                    moveTo(dx, floorY)
-                    lineTo(dx + tilePx * 1.8f, floorY - tilePx * 4.8f)
-                    lineTo(dx + tilePx * 8.2f, floorY - tilePx * 4.8f)
-                    lineTo(dx + tilePx * 10.2f, floorY)
-                    close()
-                }
-                drawPath(mesa, Color(0xFF6D2B17))
-                // Gerbang tulang rusuk fosil dino
-                for (rib in 0..3) {
-                    val rx = dx + tilePx * (10.5f + rib * 1.1f)
-                    drawOval(
-                        color = Color(0xBBEFEBE9),
-                        topLeft = Offset(rx, floorY - tilePx * 3.5f),
-                        size = Size(tilePx * 0.85f, tilePx * 4.4f),
-                        style = Stroke(width = tilePx * 0.22f)
-                    )
-                }
-            }
-        }
-
-        // WORLD 4-3: JEJAMBAT KERETA API AWAN
-        MarioLevelTheme.CLOUD_RAIL_VIADUCT -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF1565C0), Color(0xFF42A5F5), Color(0xFFBBDEFB))),
-                size = size
-            )
-            // Awan tinggi bergerak laju ke belakang (rasa pecutan ekspres)
-            val cSpan = tilePx * 12f
-            val cShift = ((camX * tilePx * 0.22f) - animTime * 36f) % cSpan
-            for (i in -2..5) {
-                val cx = i * cSpan - cShift + tilePx * 2f
-                val cy = if (i % 2 == 0) tilePx * 1.8f else tilePx * 3.1f
-                drawCloud(cx, cy, tilePx * 0.88f)
-            }
-            // Struktur jejambat besi melengkung & gerabak kereta api latar parallax
-            val vSpan = tilePx * 11f
-            val vShift = (camX * tilePx * 0.36f) % vSpan
-            for (i in -1..5) {
-                val vx = i * vSpan - vShift
-                // Tiang batu & keluli jejambat
-                drawRect(Color(0xAA455A64), Offset(vx, floorY - tilePx * 4.2f), Size(tilePx * 1.5f, tilePx * 4.2f))
-                drawRect(Color(0xBB37474F), Offset(vx, floorY - tilePx * 4.4f), Size(vSpan, tilePx * 0.55f))
-                // Gerabak ekspres siluet di atas jejambat latar
-                drawRect(Color(0x99263238), Offset(vx + tilePx * 2.0f, floorY - tilePx * 6.0f), Size(tilePx * 6.5f, tilePx * 1.6f))
-                // Tingkap kuning gerabak
-                for (w in 0..3) {
-                    drawRect(Color(0xAAFFE082), Offset(vx + tilePx * (2.5f + w * 1.45f), floorY - tilePx * 5.6f), Size(tilePx * 0.85f, tilePx * 0.55f))
-                }
-            }
-        }
-
-        // WORLD 4-4: RUNTUHAN ATLANTIS PURBA
-        MarioLevelTheme.ATLANTIS_RUINS -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF004D57), Color(0xFF007978), Color(0xFF002E38))),
-                size = size
-            )
-            // Pancaran cahaya firus menembusi air
-            val rSpan = tilePx * 11f
-            val rShift = (camX * tilePx * 0.18f) % rSpan
-            for (i in -1..5) {
-                val rx = i * rSpan - rShift + tilePx * 2f
-                val beam = Path().apply {
-                    moveTo(rx, 0f)
-                    lineTo(rx + tilePx * 1.8f, 0f)
-                    lineTo(rx + tilePx * 4.0f, floorY)
-                    lineTo(rx + tilePx * 1.4f, floorY)
-                    close()
-                }
-                drawPath(beam, Color(0x1E64FFDA))
-            }
-            // Tiang marmar purba retak & obelisk emas Atlantis parallax
-            val pSpan = tilePx * 12f
-            val pShift = (camX * tilePx * 0.34f) % pSpan
-            for (i in -1..5) {
-                val px = i * pSpan - pShift + tilePx * 1.5f
-                val h = tilePx * (if (i % 2 == 0) 6.4f else 4.2f)
-                drawRect(Color(0x88B2DFDB), Offset(px, floorY - h), Size(tilePx * 1.7f, h))
-                drawRect(Color(0xAAE0F2F1), Offset(px - tilePx * 0.25f, floorY - h), Size(tilePx * 2.2f, tilePx * 0.55f))
-                // Obelisk emas bersinar di antara tiang
-                val ox = px + tilePx * 5.5f
-                val obelisk = Path().apply {
-                    moveTo(ox, floorY)
-                    lineTo(ox + tilePx * 0.35f, floorY - tilePx * 5.2f)
-                    lineTo(ox + tilePx * 0.90f, floorY - tilePx * 6.3f)
-                    lineTo(ox + tilePx * 1.45f, floorY - tilePx * 5.2f)
-                    lineTo(ox + tilePx * 1.80f, floorY)
-                    close()
-                }
-                drawPath(obelisk, Color(0x55FFD54F))
-                drawPath(obelisk, Color(0x8864FFDA), style = Stroke(width = 2.2f))
-            }
-        }
-
-        // WORLD 4-5: MAKMAL ELEKTRIK TESLA
-        MarioLevelTheme.TESLA_LAB -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF060B18), Color(0xFF0E1B33), Color(0xFF172B4D))),
-                size = size
-            )
-            // Gegelung Tesla gergasi & percikan arka kilat biru parallax
-            val tSpan = tilePx * 12f
-            val tShift = (camX * tilePx * 0.32f) % tSpan
-            val zap = sin(animTime * 7.4f) * sin(animTime * 3.1f)
-            for (i in -1..4) {
-                val tx = i * tSpan - tShift + tilePx * 3f
-                val topY = floorY - tilePx * 6.2f
-                // Badan gegelung tembaga-keluli
-                drawRect(Color(0xFF263238), Offset(tx - tilePx * 0.55f, topY + tilePx * 0.8f), Size(tilePx * 1.1f, floorY - topY))
-                for (ring in 0..4) {
-                    val ry = topY + tilePx * (1.3f + ring * 0.85f)
-                    drawLine(Color(0xFFD48B45), Offset(tx - tilePx * 0.85f, ry), Offset(tx + tilePx * 0.85f, ry), strokeWidth = 3.5f)
-                }
-                // Sfera pengumpul cas di puncak gegelung
-                drawCircle(Color(0x4400E5FF), radius = tilePx * 1.55f, center = Offset(tx, topY))
-                drawCircle(Color(0xFF90A4AE), radius = tilePx * 0.78f, center = Offset(tx, topY))
-                drawCircle(Color(0xCC84FFFF), radius = tilePx * 0.35f, center = Offset(tx, topY))
-                // Arka elektrik melompat ke gegelung sebelah
-                if (zap > 0.35f) {
-                    val nextTx = tx + tSpan
-                    val arc = Path().apply {
-                        moveTo(tx, topY)
-                        lineTo(tx + tSpan * 0.28f, topY - tilePx * 0.85f)
-                        lineTo(tx + tSpan * 0.52f, topY + tilePx * 0.55f)
-                        lineTo(tx + tSpan * 0.76f, topY - tilePx * 0.65f)
-                        lineTo(nextTx, topY)
-                    }
-                    drawPath(arc, Color(0xCC00E5FF), style = Stroke(width = 3.2f))
-                }
-            }
-        }
-
-        // WORLD 4-6: DUNIA KERTAS ORIGAMI
-        MarioLevelTheme.ORIGAMI_WORLD -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFFB3E5FC), Color(0xFFE1F5FE), Color(0xFFFFF8E1))),
-                size = size
-            )
-            // Garisan lipatan kertas halus di langit
-            drawLine(Color(0x280288D1), Offset(0f, tilePx * 3.8f), Offset(size.width, tilePx * 3.8f), strokeWidth = 2f)
-            // Gunung segi tiga lipatan kertas & pokok origami parallax
-            val oSpan = tilePx * 14f
-            val oShift = (camX * tilePx * 0.30f) % oSpan
-            for (i in -1..4) {
-                val ox = i * oSpan - oShift
-                val peakX = ox + tilePx * 5.2f
-                val peakY = floorY - tilePx * 6.0f
-                val leftFold = Path().apply {
-                    moveTo(ox, floorY)
-                    lineTo(peakX, peakY)
-                    lineTo(peakX, floorY)
-                    close()
-                }
-                val rightFold = Path().apply {
-                    moveTo(peakX, peakY)
-                    lineTo(ox + tilePx * 10.4f, floorY)
-                    lineTo(peakX, floorY)
-                    close()
-                }
-                drawPath(leftFold, if (i % 2 == 0) Color(0xFFFFAB91) else Color(0xFF80DEEA))
-                drawPath(rightFold, if (i % 2 == 0) Color(0xFFFF8A65) else Color(0xFF4DD0E1))
-                // Pokok kertas lipat
-                val tx = ox + tilePx * 11.4f
-                val tree = Path().apply {
-                    moveTo(tx, floorY - tilePx * 4.2f)
-                    lineTo(tx + tilePx * 1.4f, floorY - tilePx * 1.2f)
-                    lineTo(tx - tilePx * 1.4f, floorY - tilePx * 1.2f)
-                    close()
-                }
-                drawRect(Color(0xFF8D6E63), Offset(tx - tilePx * 0.25f, floorY - tilePx * 1.2f), Size(tilePx * 0.50f, tilePx * 1.2f))
-                drawPath(tree, Color(0xFF81C784))
-            }
-        }
-
-        // WORLD 4-7: PERPUSTAKAAN SIHIR TERAPUNG
-        MarioLevelTheme.FLOATING_LIBRARY -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF0E0921), Color(0xFF211640), Color(0xFF3A245C))),
-                size = size
-            )
-            // Rak buku gergasi menjulang & lilin terapung parallax
-            val lSpan = tilePx * 10f
-            val lShift = (camX * tilePx * 0.30f) % lSpan
-            val flicker = 0.65f + 0.30f * sin(animTime * 6.4f)
-            for (i in -1..5) {
-                val lx = i * lSpan - lShift
-                // Rak buku kayu gelap
-                drawRect(Color(0xFF2A1914), Offset(lx, 0f), Size(tilePx * 4.2f, floorY))
-                for (shelf in 1..5) {
-                    val sy = shelf * tilePx * 2.0f
-                    if (sy < floorY) {
-                        drawRect(Color(0xFF4E342E), Offset(lx, sy), Size(tilePx * 4.2f, tilePx * 0.25f))
-                        // Deretan buku warna-warni
-                        drawRect(Color(0xAAAB47BC), Offset(lx + tilePx * 0.3f, sy - tilePx * 1.1f), Size(tilePx * 0.6f, tilePx * 1.1f))
-                        drawRect(Color(0xAA42A5F5), Offset(lx + tilePx * 1.1f, sy - tilePx * 1.3f), Size(tilePx * 0.7f, tilePx * 1.3f))
-                        drawRect(Color(0xAAFFB300), Offset(lx + tilePx * 2.0f, sy - tilePx * 1.0f), Size(tilePx * 0.6f, tilePx * 1.0f))
-                        drawRect(Color(0xAAEF5350), Offset(lx + tilePx * 2.8f, sy - tilePx * 1.2f), Size(tilePx * 0.7f, tilePx * 1.2f))
-                    }
-                }
-                // Lilin sihir terapung di antara rak
-                val cx = lx + tilePx * 6.8f
-                val cy = tilePx * (3.2f + (i % 2) * 1.4f) + sin(animTime * 2.2f + i) * tilePx * 0.25f
-                drawRect(Color(0xFFFFF8E1), Offset(cx - tilePx * 0.16f, cy), Size(tilePx * 0.32f, tilePx * 1.1f))
-                drawCircle(Color(0xFFFFD54F).copy(alpha = flicker * 0.45f), radius = tilePx * 0.95f, center = Offset(cx, cy - tilePx * 0.2f))
-                drawCircle(Color(0xFFFFF59D).copy(alpha = flicker), radius = tilePx * 0.28f, center = Offset(cx, cy - tilePx * 0.2f))
-            }
-        }
-
-        // WORLD 4-8: ARMADA KAPAL UDARA
-        MarioLevelTheme.AIRSHIP_ARMADA -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF1A1226), Color(0xFF5D261D), Color(0xFFD86B27))),
-                size = size
-            )
-            // Kapal perang udara gergasi di langit ribut dengan kipas berputar parallax
-            val aSpan = tilePx * 18f
-            val aShift = (camX * tilePx * 0.26f) % aSpan
-            for (i in -1..3) {
-                val ax = i * aSpan - aShift + tilePx * 2f
-                val ay = tilePx * (3.0f + (if (i % 2 == 0) 0f else 1.4f)) + sin(animTime * 1.8f + i) * tilePx * 0.18f
-                // Badan kapal perang udara
-                val hull = Path().apply {
-                    moveTo(ax, ay)
-                    lineTo(ax + tilePx * 9.5f, ay)
-                    lineTo(ax + tilePx * 7.8f, ay + tilePx * 2.4f)
-                    lineTo(ax + tilePx * 1.6f, ay + tilePx * 2.4f)
-                    close()
-                }
-                drawPath(hull, Color(0xCC2B1D19))
-                drawRect(Color(0xCC4E342E), Offset(ax + tilePx * 5.8f, ay - tilePx * 1.4f), Size(tilePx * 2.6f, tilePx * 1.4f))
-                // Kipas baling-baling berputar di sisi kapal
-                val px = ax + tilePx * 2.2f
-                val py = ay + tilePx * 1.2f
-                val bladeLen = tilePx * (0.45f + 0.55f * abs(cos(animTime * 14f + i)))
-                drawLine(Color(0xDDFFAB40), Offset(px, py - bladeLen), Offset(px, py + bladeLen), strokeWidth = 3.5f, cap = StrokeCap.Round)
-                drawCircle(Color(0xFFFFD54F), radius = tilePx * 0.22f, center = Offset(px, py))
-            }
-        }
-
-        // WORLD 4-9: KUBU OMEGA DIMENSI
-        MarioLevelTheme.OMEGA_CITADEL -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF070414), Color(0xFF28061F), Color(0xFF0E1D42))),
-                size = size
-            )
-            // Gegelang tenaga Omega gergasi berdenyut di tengah langit retakan dimensi
-            val cx = size.width * 0.64f
-            val cy = tilePx * 3.8f
-            val pulse = 1f + sin(animTime * 3.4f) * 0.08f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0x88FFD54F), Color(0x55FF1744), Color(0x0000E5FF)),
-                    center = Offset(cx, cy),
-                    radius = tilePx * 4.2f * pulse
-                ),
-                radius = tilePx * 4.2f * pulse,
-                center = Offset(cx, cy)
-            )
-            drawCircle(Color(0xAAFFD54F), radius = tilePx * 2.4f * pulse, center = Offset(cx, cy), style = Stroke(width = 3.5f))
-            drawCircle(Color(0xAA00E5FF), radius = tilePx * 1.65f, center = Offset(cx, cy), style = Stroke(width = 2.6f))
-            // Kilat emas dimensi sekali-sekala
-            val flashPhase = sin(animTime * 2.6f) * sin(animTime * 7.8f)
-            if (flashPhase > 0.87f) {
-                drawRect(Color(0x28FFD54F), size = size)
-                val bx = size.width * 0.30f
-                val bolt = Path().apply {
-                    moveTo(bx, 0f)
-                    lineTo(bx + tilePx * 0.8f, tilePx * 2.6f)
-                    lineTo(bx - tilePx * 0.4f, tilePx * 3.4f)
-                    lineTo(bx + tilePx * 0.9f, tilePx * 6.8f)
-                }
-                drawPath(bolt, Color(0xEEFFF59D), style = Stroke(width = 4f))
-            }
-            // Pilon obsidian-emas Kubu Omega parallax
-            val oSpan = tilePx * 12f
-            val oShift = (camX * tilePx * 0.36f) % oSpan
-            for (i in -1..5) {
-                val ox = i * oSpan - oShift
-                drawRect(Color(0xCC100B1C), Offset(ox, floorY - tilePx * 6.5f), Size(tilePx * 2.3f, tilePx * 6.5f))
-                drawLine(Color(0x88FFD54F), Offset(ox + tilePx * 0.25f, floorY - tilePx * 6.5f), Offset(ox + tilePx * 0.25f, floorY), strokeWidth = 2.2f)
-                drawLine(Color(0x8800E5FF), Offset(ox + tilePx * 2.05f, floorY - tilePx * 6.5f), Offset(ox + tilePx * 2.05f, floorY), strokeWidth = 2.2f)
-            }
-        }
-
-        // WORLD 5-1: BUMBUNG KAMPUNG SHINOBI
-        MarioLevelTheme.SHINOBI_ROOFTOPS -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF0A0D1E), Color(0xFF1A2342), Color(0xFF2E3B63))),
-                size = size
-            )
-            // Bulan purnama besar berkabus di langit malam shinobi
-            val moonX = size.width * 0.78f
-            val moonY = tilePx * 2.7f
-            drawCircle(Color(0x28FFF8E1), radius = tilePx * 3.1f, center = Offset(moonX, moonY))
-            drawCircle(Color(0xEEFFFDE7), radius = tilePx * 1.45f, center = Offset(moonX, moonY))
-
-            // Bumbung genting bertingkat & tanglung merah bergoyang parallax
-            val sSpan = tilePx * 14f
-            val sShift = (camX * tilePx * 0.34f) % sSpan
-            val sway = sin(animTime * 2.6f) * tilePx * 0.14f
-            for (i in -1..4) {
-                val sx = i * sSpan - sShift
-                val h = tilePx * (if (i % 2 == 0) 4.6f else 3.5f)
-                // Dinding kayu gelap rumah shinobi
-                drawRect(Color(0xFF141826), Offset(sx + tilePx * 1.2f, floorY - h), Size(tilePx * 7.8f, h))
-                // Bumbung genting melengkung bertingkat
-                val roof = Path().apply {
-                    moveTo(sx + tilePx * 0.2f, floorY - h + tilePx * 0.2f)
-                    lineTo(sx + tilePx * 5.1f, floorY - h - tilePx * 1.8f)
-                    lineTo(sx + tilePx * 10.0f, floorY - h + tilePx * 0.2f)
-                    close()
-                }
-                drawPath(roof, Color(0xFF263238))
-                drawPath(roof, Color(0x6690A4AE), style = Stroke(width = 2.2f))
-                // Tanglung merah tergantung di hujung bumbung
-                val lx = sx + tilePx * 9.3f + sway
-                val ly = floorY - h + tilePx * 0.9f
-                drawCircle(Color(0x44EF5350), radius = tilePx * 0.95f, center = Offset(lx, ly))
-                drawOval(Color(0xFFEF5350), Offset(lx - tilePx * 0.28f, ly - tilePx * 0.40f), Size(tilePx * 0.56f, tilePx * 0.80f))
-                drawCircle(Color(0xFFFFE082), radius = tilePx * 0.16f, center = Offset(lx, ly))
-            }
-        }
-
-        // WORLD 5-2: TEROWONG LOMBONG REL
-        MarioLevelTheme.MINE_RAIL_TUNNEL -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF140D08), Color(0xFF281910), Color(0xFF3E2718))),
-                size = size
-            )
-            // Tiang kayu balak lombong, rel besi & lampu gantung kuning parallax
-            val mSpan = tilePx * 11f
-            val mShift = (camX * tilePx * 0.34f) % mSpan
-            val flicker = 0.65f + 0.30f * sin(animTime * 5.6f)
-            // Garisan rel besi melintang di latar bawah
-            drawLine(Color(0x8890A4AE), Offset(0f, floorY - tilePx * 0.5f), Offset(size.width, floorY - tilePx * 0.5f), strokeWidth = 3.2f)
-            for (i in -1..5) {
-                val mx = i * mSpan - mShift
-                // Tiang balak menegak & palang atas
-                drawRect(Color(0xFF4E342E), Offset(mx, 0f), Size(tilePx * 1.15f, floorY))
-                drawRect(Color(0xFF3E2723), Offset(mx, tilePx * 1.0f), Size(mSpan, tilePx * 0.65f))
-                // Lampu lombong tergantung di tengah bentang
-                val lx = mx + mSpan * 0.52f
-                val ly = tilePx * 2.8f
-                drawLine(Color(0xFF795548), Offset(lx, tilePx * 1.65f), Offset(lx, ly), strokeWidth = 2.2f)
-                drawCircle(Color(0xFFFFD54F).copy(alpha = flicker * 0.35f), radius = tilePx * 1.65f, center = Offset(lx, ly))
-                drawCircle(Color(0xFFFFF59D).copy(alpha = flicker), radius = tilePx * 0.36f, center = Offset(lx, ly))
-                // Kilauan urat emas pada dinding batu
-                drawCircle(Color(0x77FFCA28), radius = tilePx * 0.22f, center = Offset(mx + tilePx * 3.2f, floorY - tilePx * 2.8f))
-                drawCircle(Color(0x77FFD54F), radius = tilePx * 0.18f, center = Offset(mx + tilePx * 7.6f, floorY - tilePx * 4.2f))
-            }
-        }
-
-        // WORLD 5-3: TAMAN SARKAS TENGAH MALAM
-        MarioLevelTheme.MIDNIGHT_CIRCUS -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF100726), Color(0xFF28124D), Color(0xFF4A1B5C))),
-                size = size
-            )
-            // Roda Ferris gergasi berputar di kejauhan
-            val fx = size.width * 0.72f
-            val fy = floorY - tilePx * 4.3f
-            val fr = tilePx * 3.2f
-            drawCircle(Color(0x88FFD740), radius = fr, center = Offset(fx, fy), style = Stroke(width = 3.2f))
-            drawCircle(Color(0x55FF5252), radius = fr * 0.72f, center = Offset(fx, fy), style = Stroke(width = 2.2f))
-            drawLine(Color(0xAA4E342E), Offset(fx, fy), Offset(fx - tilePx * 1.8f, floorY), strokeWidth = 4f)
-            drawLine(Color(0xAA4E342E), Offset(fx, fy), Offset(fx + tilePx * 1.8f, floorY), strokeWidth = 4f)
-            for (k in 0 until 8) {
-                val ang = animTime * 0.65f + k * (6.2831855f / 8f)
-                val gx = fx + cos(ang) * fr
-                val gy = fy + sin(ang) * fr
-                drawLine(Color(0x55FFE082), Offset(fx, fy), Offset(gx, gy), strokeWidth = 1.8f)
-                drawCircle(if (k % 2 == 0) Color(0xFFFF5252) else Color(0xFF40C4FF), radius = tilePx * 0.30f, center = Offset(gx, gy))
-            }
-
-            // Khemah sarkas belang merah-emas parallax
-            val tSpan = tilePx * 15f
-            val tShift = (camX * tilePx * 0.34f) % tSpan
-            for (i in -1..4) {
-                val tx = i * tSpan - tShift
-                val tent = Path().apply {
-                    moveTo(tx, floorY)
-                    lineTo(tx + tilePx * 4.2f, floorY - tilePx * 4.4f)
-                    lineTo(tx + tilePx * 8.4f, floorY)
-                    close()
-                }
-                drawPath(tent, if (i % 2 == 0) Color(0xBBC62828) else Color(0xBBAD1457))
-                val stripe = Path().apply {
-                    moveTo(tx + tilePx * 2.6f, floorY)
-                    lineTo(tx + tilePx * 4.2f, floorY - tilePx * 4.4f)
-                    lineTo(tx + tilePx * 5.8f, floorY)
-                    close()
-                }
-                drawPath(stripe, Color(0xCCFFD740))
-            }
-        }
-
-        // WORLD 5-4: KOTA MAGNETIK TERBALIK
-        MarioLevelTheme.MAGNETIC_CITY -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF070D1F), Color(0xFF122347), Color(0xFF1F3666))),
-                size = size
-            )
-            // Menara elektromagnet merah-biru & gegelung kutub berdenyut parallax
-            val mSpan = tilePx * 13f
-            val mShift = (camX * tilePx * 0.32f) % mSpan
-            val pulse = 0.55f + 0.40f * sin(animTime * 4.6f)
-            for (i in -1..4) {
-                val mx = i * mSpan - mShift + tilePx * 2f
-                val isNorth = i % 2 == 0
-                val poleCol = if (isNorth) Color(0xFFFF5252) else Color(0xFF448AFF)
-                // Badan menara keluli magnet
-                drawRect(Color(0xFF263238), Offset(mx, floorY - tilePx * 6.0f), Size(tilePx * 2.2f, tilePx * 6.0f))
-                // Kepala kutub merah/biru
-                drawRect(poleCol.copy(alpha = 0.85f), Offset(mx - tilePx * 0.3f, floorY - tilePx * 6.8f), Size(tilePx * 2.8f, tilePx * 1.1f))
-                // Gelombang medan magnet memancar
-                drawCircle(poleCol.copy(alpha = pulse * 0.32f), radius = tilePx * 2.2f, center = Offset(mx + tilePx * 1.1f, floorY - tilePx * 6.2f), style = Stroke(width = 2.6f))
-                drawCircle(poleCol.copy(alpha = pulse * 0.20f), radius = tilePx * 3.1f, center = Offset(mx + tilePx * 1.1f, floorY - tilePx * 6.2f), style = Stroke(width = 2.0f))
-            }
-        }
-
-        // WORLD 5-5: BANJARAN AURORA KUTUB
-        MarioLevelTheme.POLAR_AURORA_PEAKS -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF040B1A), Color(0xFF0C2240), Color(0xFF193C5E))),
-                size = size
-            )
-            // Tirai cahaya aurora hijau-ungu beralun di langit kutub
-            val wave1 = sin(animTime * 1.6f) * tilePx * 0.45f
-            val wave2 = cos(animTime * 1.3f) * tilePx * 0.40f
-            drawOval(
-                color = Color(0x3369F0AE),
-                topLeft = Offset(size.width * 0.05f, tilePx * 0.9f + wave1),
-                size = Size(size.width * 0.85f, tilePx * 2.6f)
-            )
-            drawOval(
-                color = Color(0x2AEA80FC),
-                topLeft = Offset(size.width * 0.14f, tilePx * 1.9f + wave2),
-                size = Size(size.width * 0.78f, tilePx * 2.4f)
-            )
-            // Puncak banjaran ais berkilau parallax
-            val pSpan = tilePx * 15f
-            val pShift = (camX * tilePx * 0.30f) % pSpan
-            for (i in -1..4) {
-                val px = i * pSpan - pShift
-                val peak = Path().apply {
-                    moveTo(px, floorY)
-                    lineTo(px + tilePx * 5.5f, floorY - tilePx * 6.2f)
-                    lineTo(px + tilePx * 11.2f, floorY)
-                    close()
-                }
-                drawPath(peak, Color(0xFF284B6E))
-                val iceEdge = Path().apply {
-                    moveTo(px + tilePx * 5.5f, floorY - tilePx * 6.2f)
-                    lineTo(px + tilePx * 7.4f, floorY - tilePx * 3.8f)
-                    lineTo(px + tilePx * 5.5f, floorY - tilePx * 4.2f)
-                    lineTo(px + tilePx * 3.6f, floorY - tilePx * 3.8f)
-                    close()
-                }
-                drawPath(iceEdge, Color(0xCCE0F7FA))
-            }
-        }
-
-        // WORLD 5-6: BANDAR BLOK MAINAN
-        MarioLevelTheme.TOY_BLOCK_TOWN -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF29B6F6), Color(0xFF81D4FA), Color(0xFFFFF9C4))),
-                size = size
-            )
-            // Menara blok mainan warna primer & kincir kertas berputar parallax
-            val tSpan = tilePx * 13f
-            val tShift = (camX * tilePx * 0.34f) % tSpan
-            for (i in -1..4) {
-                val tx = i * tSpan - tShift + tilePx * 1.2f
-                val bCol1 = when (abs(i) % 3) {
-                    0 -> Color(0xFFEF5350)
-                    1 -> Color(0xFFFFCA28)
-                    else -> Color(0xFF42A5F5)
-                }
-                val bCol2 = when (abs(i) % 3) {
-                    0 -> Color(0xFF66BB6A)
-                    1 -> Color(0xFFEF5350)
-                    else -> Color(0xFFFFCA28)
-                }
-                drawRect(bCol1, Offset(tx, floorY - tilePx * 3.6f), Size(tilePx * 3.2f, tilePx * 3.6f))
-                drawRect(bCol2, Offset(tx + tilePx * 0.5f, floorY - tilePx * 5.4f), Size(tilePx * 2.2f, tilePx * 1.8f))
-                // Stud blok mainan di atas
-                drawRect(bCol2, Offset(tx + tilePx * 0.8f, floorY - tilePx * 5.75f), Size(tilePx * 0.55f, tilePx * 0.35f))
-                drawRect(bCol2, Offset(tx + tilePx * 1.85f, floorY - tilePx * 5.75f), Size(tilePx * 0.55f, tilePx * 0.35f))
-                // Kincir angin kertas berputar
-                val wx = tx + tilePx * 6.5f
-                val wy = floorY - tilePx * 4.4f
-                drawLine(Color(0xFF8D6E63), Offset(wx, wy), Offset(wx, floorY), strokeWidth = 3f)
-                for (b in 0 until 4) {
-                    val ang = animTime * 3.6f + b * 1.5707963f
-                    val ex = wx + cos(ang) * tilePx * 1.15f
-                    val ey = wy + sin(ang) * tilePx * 1.15f
-                    drawLine(if (b % 2 == 0) Color(0xFFFF5252) else Color(0xFFFFEB3B), Offset(wx, wy), Offset(ex, ey), strokeWidth = 4.5f, cap = StrokeCap.Round)
-                }
-                drawCircle(PureWhite, radius = tilePx * 0.22f, center = Offset(wx, wy))
-            }
-        }
-
-        // WORLD 5-7: GURUN JAM PASIR RIBUT
-        MarioLevelTheme.HOURGLASS_SANDSTORM -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF3E2008), Color(0xFF8D4E13), Color(0xFFD9953B))),
-                size = size
-            )
-            // Jam pasir gergasi menjulang di tengah ribut pasir emas parallax
-            val hSpan = tilePx * 15f
-            val hShift = (camX * tilePx * 0.28f) % hSpan
-            for (i in -1..4) {
-                val hx = i * hSpan - hShift + tilePx * 3f
-                val topY = floorY - tilePx * 6.8f
-                val midY = floorY - tilePx * 3.4f
-                val topTri = Path().apply {
-                    moveTo(hx, topY)
-                    lineTo(hx + tilePx * 3.8f, topY)
-                    lineTo(hx + tilePx * 1.9f, midY)
-                    close()
-                }
-                val botTri = Path().apply {
-                    moveTo(hx + tilePx * 1.9f, midY)
-                    lineTo(hx + tilePx * 3.8f, floorY)
-                    lineTo(hx, floorY)
-                    close()
-                }
-                drawPath(topTri, Color(0x66FFE082))
-                drawPath(botTri, Color(0x88FFB300))
-                drawPath(topTri, Color(0xAA4E342E), style = Stroke(width = 2.8f))
-                drawPath(botTri, Color(0xAA4E342E), style = Stroke(width = 2.8f))
-                // Aliran pasir halus jatuh di tengah
-                drawLine(Color(0xDDFFF176), Offset(hx + tilePx * 1.9f, midY), Offset(hx + tilePx * 1.9f, floorY), strokeWidth = 2.4f)
-            }
-        }
-
-        // WORLD 5-8: REAKTOR TERAS MATAHARI
-        MarioLevelTheme.SOLAR_CORE_REACTOR -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF2B0602), Color(0xFF8C1D04), Color(0xFFE65100))),
-                size = size
-            )
-            // Teras Matahari menyala & lengkungan suar suria di latar
-            val sx = size.width * 0.68f
-            val sy = tilePx * 4.4f
-            val pulse = 1f + sin(animTime * 4.4f) * 0.08f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xCCFFFFFF), Color(0x99FFD54F), Color(0x00FF6D00)),
-                    center = Offset(sx, sy),
-                    radius = tilePx * 4.6f * pulse
-                ),
-                radius = tilePx * 4.6f * pulse,
-                center = Offset(sx, sy)
-            )
-            // Gelung suar suria & gelang reaktor parallax
-            val rSpan = tilePx * 13f
-            val rShift = (camX * tilePx * 0.34f) % rSpan
-            for (i in -1..4) {
-                val rx = i * rSpan - rShift
-                drawOval(
-                    color = Color(0x88FFD54F),
-                    topLeft = Offset(rx + tilePx * 1.2f, floorY - tilePx * 4.6f),
-                    size = Size(tilePx * 6.0f, tilePx * 5.2f),
-                    style = Stroke(width = 3.5f)
-                )
-                drawRect(Color(0xAA3E1208), Offset(rx, floorY - tilePx * 5.8f), Size(tilePx * 1.5f, tilePx * 5.8f))
-            }
-        }
-
-        // WORLD 5-9: ISTANA MAHARAJA KOSMOS
-        MarioLevelTheme.COSMIC_EMPEROR_PALACE -> {
-            drawRect(
-                brush = Brush.verticalGradient(listOf(Color(0xFF04020B), Color(0xFF170B33), Color(0xFF2E124F))),
-                size = size
-            )
-            // Lohong hitam (black hole) gergasi dengan cakera cahaya emas-putih berputar
-            val bx = size.width * 0.64f
-            val by = tilePx * 3.9f
-            val pulse = 1f + sin(animTime * 3.0f) * 0.07f
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFF000000), Color(0xDDFFD54F), Color(0x66B388FF), Color(0x00000000)),
-                    center = Offset(bx, by),
-                    radius = tilePx * 4.4f * pulse
-                ),
-                radius = tilePx * 4.4f * pulse,
-                center = Offset(bx, by)
-            )
-            drawCircle(Color(0xFF030108), radius = tilePx * 1.45f, center = Offset(bx, by))
-            drawCircle(Color(0xEEFFFFFF), radius = tilePx * 1.55f, center = Offset(bx, by), style = Stroke(width = 3.2f))
-            drawOval(
-                color = Color(0xCCFFD54F),
-                topLeft = Offset(bx - tilePx * 3.8f, by - tilePx * 0.65f),
-                size = Size(tilePx * 7.6f, tilePx * 1.3f),
-                style = Stroke(width = 3.4f)
-            )
-            // Kilat putih kosmos sekali-sekala
-            val flashPhase = sin(animTime * 2.5f) * sin(animTime * 8.1f)
-            if (flashPhase > 0.88f) {
-                drawRect(Color(0x24FFFFFF), size = size)
-                val lx = size.width * 0.28f
-                val bolt = Path().apply {
-                    moveTo(lx, 0f)
-                    lineTo(lx + tilePx * 0.7f, tilePx * 2.5f)
-                    lineTo(lx - tilePx * 0.4f, tilePx * 3.4f)
-                    lineTo(lx + tilePx * 0.9f, tilePx * 6.8f)
-                }
-                drawPath(bolt, Color(0xEEFFFFFF), style = Stroke(width = 4f))
-            }
-            // Tiang kristal istana kosmos parallax
-            val cSpan = tilePx * 12f
-            val cShift = (camX * tilePx * 0.36f) % cSpan
-            for (i in -1..5) {
-                val cx = i * cSpan - cShift
-                drawRect(Color(0xCC0D071E), Offset(cx, floorY - tilePx * 6.6f), Size(tilePx * 2.2f, tilePx * 6.6f))
-                drawLine(Color(0x99FFD54F), Offset(cx + tilePx * 0.25f, floorY - tilePx * 6.6f), Offset(cx + tilePx * 0.25f, floorY), strokeWidth = 2.2f)
-                drawLine(Color(0x99FFFFFF), Offset(cx + tilePx * 1.95f, floorY - tilePx * 6.6f), Offset(cx + tilePx * 1.95f, floorY), strokeWidth = 2.2f)
-            }
-        }
-        else -> Unit
     }
 }
 
@@ -2058,195 +820,13 @@ private fun DrawScope.drawHdTile(
 ) {
     when (tile) {
         TileType.GROUND -> {
-            val pack = MarioWorldRegistry.findPack(theme)
-            if (pack != null) {
+            MarioWorldRegistry.findPack(theme)?.let { pack ->
                 with(pack) { drawGroundTile(theme, px, py, s) }
-            } else when (theme) {
-                MarioLevelTheme.BAMBOO_VALLEY -> {
-                    drawRect(Color(0xFF4E342E), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF3E2723), Offset(px + s * 0.14f, py + s * 0.46f), Size(s * 0.36f, s * 0.24f))
-                    drawRect(Color(0xFF2E7D32), Offset(px, py), Size(s + 1f, s * 0.28f))
-                    drawRect(Color(0xFF81C784), Offset(px, py), Size(s + 1f, s * 0.10f))
-                }
-                MarioLevelTheme.GOLDEN_TEMPLE -> {
-                    drawRect(Color(0xFF4A3516), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF6B4E20), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFFFD54F), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 2.8f)
-                }
-                MarioLevelTheme.CANDY_VILLAGE -> {
-                    drawRect(Color(0xFFA15C44), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF8C4934), Offset(px + s * 0.12f, py + s * 0.44f), Size(s * 0.38f, s * 0.24f))
-                    drawRect(Color(0xFFFF80AB), Offset(px, py), Size(s + 1f, s * 0.28f))
-                    drawRect(Color(0xFFFFF0F6), Offset(px, py), Size(s + 1f, s * 0.11f))
-                }
-                MarioLevelTheme.GHOST_SHIP -> {
-                    drawRect(Color(0xFF2B1D14), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF3E2B1E), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFF69F0AE), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.5f)
-                }
-                MarioLevelTheme.VOLCANO_PEAK -> {
-                    drawRect(Color(0xFF26120E), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF3E1C14), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFFF5722), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 2.8f)
-                }
-                MarioLevelTheme.DIAMOND_ICE_CAVE -> {
-                    drawRect(Color(0xFF006080), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF26C6DA), Offset(px + 2f, py + s * 0.26f), Size(s - 4f, s * 0.70f))
-                    drawRect(Color(0xFFE0F7FA), Offset(px, py), Size(s + 1f, s * 0.28f))
-                    drawLine(Color(0xFF84FFFF), Offset(px, py + s * 0.28f), Offset(px + s, py + s * 0.28f), strokeWidth = 2.2f)
-                }
-                MarioLevelTheme.TIME_ZERO_ZONE -> {
-                    drawRect(Color(0xFF142147), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF21366E), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFF40C4FF), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 2.8f)
-                }
-                MarioLevelTheme.GOLDEN_SKY_BRIDGE -> {
-                    drawRect(Color(0xFFB27B22), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFFD99B2B), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFFFFF8E1), Offset(px, py), Size(s + 1f, s * 0.22f))
-                }
-                MarioLevelTheme.SHADOW_THRONE -> {
-                    drawRect(Color(0xFF16041F), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF2A093B), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFD500F9), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 3f)
-                }
-                MarioLevelTheme.GLOW_MUSHROOM_GARDEN -> {
-                    drawRect(Color(0xFF271B4A), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF39276E), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFF00ACC1), Offset(px, py), Size(s + 1f, s * 0.24f))
-                    drawLine(Color(0xFF18FFFF), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.6f)
-                }
-                MarioLevelTheme.DINO_FOSSIL_VALLEY -> {
-                    drawRect(Color(0xFF6D2B17), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF8C3A20), Offset(px + s * 0.14f, py + s * 0.44f), Size(s * 0.36f, s * 0.24f))
-                    drawRect(Color(0xFFD84315), Offset(px, py), Size(s + 1f, s * 0.26f))
-                    drawLine(Color(0xFFFFAB91), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.2f)
-                }
-                MarioLevelTheme.CLOUD_RAIL_VIADUCT -> {
-                    drawRect(Color(0xFF37474F), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF546E7A), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFFB0BEC5), Offset(px, py), Size(s + 1f, s * 0.22f))
-                    drawLine(Color(0xFFE3F2FD), Offset(px, py + 2.2f), Offset(px + s, py + 2.2f), strokeWidth = 2.2f)
-                }
-                MarioLevelTheme.ATLANTIS_RUINS -> {
-                    drawRect(Color(0xFF004D40), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF00695C), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFF26A69A), Offset(px, py), Size(s + 1f, s * 0.24f))
-                    drawLine(Color(0xFF64FFDA), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.4f)
-                }
-                MarioLevelTheme.TESLA_LAB -> {
-                    drawRect(Color(0xFF141E30), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF243B55), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFF00E5FF), Offset(px, py + 2.6f), Offset(px + s, py + 2.6f), strokeWidth = 2.8f)
-                }
-                MarioLevelTheme.ORIGAMI_WORLD -> {
-                    drawRect(Color(0xFFD7CCC8), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFFEFEBE9), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFFFF8A65), Offset(px, py), Size(s + 1f, s * 0.26f))
-                    drawLine(Color(0xFFFFCCBC), Offset(px, py + 2.2f), Offset(px + s, py + 2.2f), strokeWidth = 2.2f)
-                }
-                MarioLevelTheme.FLOATING_LIBRARY -> {
-                    drawRect(Color(0xFF3E2723), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF5D4037), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFFFD54F), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 2.8f)
-                }
-                MarioLevelTheme.AIRSHIP_ARMADA -> {
-                    drawRect(Color(0xFF3E2723), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF6D4C41), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFFFAB40), Offset(px, py + 2.6f), Offset(px + s, py + 2.6f), strokeWidth = 2.6f)
-                }
-                MarioLevelTheme.OMEGA_CITADEL -> {
-                    drawRect(Color(0xFF140D24), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF28133D), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFFFD54F), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 3f)
-                }
-                MarioLevelTheme.SHINOBI_ROOFTOPS -> {
-                    drawRect(Color(0xFF1C2536), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF2B384F), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFF455A64), Offset(px, py), Size(s + 1f, s * 0.24f))
-                    drawLine(Color(0xFFEF5350), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.4f)
-                }
-                MarioLevelTheme.MINE_RAIL_TUNNEL -> {
-                    drawRect(Color(0xFF3E2723), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF5D4037), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFF78909C), Offset(px, py), Size(s + 1f, s * 0.22f))
-                    drawLine(Color(0xFFFFCA28), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.4f)
-                }
-                MarioLevelTheme.MIDNIGHT_CIRCUS -> {
-                    drawRect(Color(0xFF311B4F), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF4A2574), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFFD32F2F), Offset(px, py), Size(s + 1f, s * 0.26f))
-                    drawLine(Color(0xFFFFD740), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 2.6f)
-                }
-                MarioLevelTheme.MAGNETIC_CITY -> {
-                    drawRect(Color(0xFF1A2639), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF2A3B59), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFF448AFF), Offset(px, py + 2.5f), Offset(px + s * 0.5f, py + 2.5f), strokeWidth = 2.8f)
-                    drawLine(Color(0xFFFF5252), Offset(px + s * 0.5f, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 2.8f)
-                }
-                MarioLevelTheme.POLAR_AURORA_PEAKS -> {
-                    drawRect(Color(0xFF103452), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF1F547A), Offset(px + 2f, py + s * 0.26f), Size(s - 4f, s * 0.70f))
-                    drawRect(Color(0xFFE0F7FA), Offset(px, py), Size(s + 1f, s * 0.26f))
-                    drawLine(Color(0xFF69F0AE), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.5f)
-                }
-                MarioLevelTheme.TOY_BLOCK_TOWN -> {
-                    drawRect(Color(0xFF1E88E5), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF42A5F5), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawRect(Color(0xFFFFCA28), Offset(px, py), Size(s + 1f, s * 0.26f))
-                    drawLine(Color(0xFFFFF59D), Offset(px, py + 2.2f), Offset(px + s, py + 2.2f), strokeWidth = 2.2f)
-                }
-                MarioLevelTheme.HOURGLASS_SANDSTORM -> {
-                    drawRect(Color(0xFF6D4014), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF8C561E), Offset(px + s * 0.14f, py + s * 0.44f), Size(s * 0.36f, s * 0.24f))
-                    drawRect(Color(0xFFD9953B), Offset(px, py), Size(s + 1f, s * 0.26f))
-                    drawLine(Color(0xFFFFE082), Offset(px, py + 2.4f), Offset(px + s, py + 2.4f), strokeWidth = 2.2f)
-                }
-                MarioLevelTheme.SOLAR_CORE_REACTOR -> {
-                    drawRect(Color(0xFF3E1208), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF6D220B), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFFFD54F), Offset(px, py + 2.6f), Offset(px + s, py + 2.6f), strokeWidth = 3f)
-                }
-                MarioLevelTheme.COSMIC_EMPEROR_PALACE -> {
-                    drawRect(Color(0xFF100824), Offset(px, py), Size(s + 1f, s + 1f))
-                    drawRect(Color(0xFF24124A), Offset(px + 2f, py + 2f), Size(s - 4f, s - 4f))
-                    drawLine(Color(0xFFFFFFFF), Offset(px, py + 2.5f), Offset(px + s, py + 2.5f), strokeWidth = 3f)
-                }
-                else -> Unit
             }
         }
 
         TileType.BRICK -> {
-            val base = MarioWorldRegistry.findPack(theme)?.brickColor(theme) ?: when (theme) {
-                MarioLevelTheme.BAMBOO_VALLEY -> Color(0xFF388E3C)
-                MarioLevelTheme.GOLDEN_TEMPLE -> Color(0xFFC79100)
-                MarioLevelTheme.CANDY_VILLAGE -> Color(0xFFEC407A)
-                MarioLevelTheme.GHOST_SHIP -> Color(0xFF4E342E)
-                MarioLevelTheme.VOLCANO_PEAK -> Color(0xFFBF360C)
-                MarioLevelTheme.DIAMOND_ICE_CAVE -> Color(0xFF00ACC1)
-                MarioLevelTheme.TIME_ZERO_ZONE -> Color(0xFF1E88E5)
-                MarioLevelTheme.GOLDEN_SKY_BRIDGE -> Color(0xFFFFB300)
-                MarioLevelTheme.SHADOW_THRONE -> Color(0xFF6A1B9A)
-                MarioLevelTheme.GLOW_MUSHROOM_GARDEN -> Color(0xFF00ACC1)
-                MarioLevelTheme.DINO_FOSSIL_VALLEY -> Color(0xFFBF360C)
-                MarioLevelTheme.CLOUD_RAIL_VIADUCT -> Color(0xFF607D8B)
-                MarioLevelTheme.ATLANTIS_RUINS -> Color(0xFF00897B)
-                MarioLevelTheme.TESLA_LAB -> Color(0xFF0288D1)
-                MarioLevelTheme.ORIGAMI_WORLD -> Color(0xFFFF7043)
-                MarioLevelTheme.FLOATING_LIBRARY -> Color(0xFF8D6E63)
-                MarioLevelTheme.AIRSHIP_ARMADA -> Color(0xFF795548)
-                MarioLevelTheme.OMEGA_CITADEL -> Color(0xFFC62828)
-                MarioLevelTheme.SHINOBI_ROOFTOPS -> Color(0xFF455A64)
-                MarioLevelTheme.MINE_RAIL_TUNNEL -> Color(0xFF8D6E63)
-                MarioLevelTheme.MIDNIGHT_CIRCUS -> Color(0xFFD32F2F)
-                MarioLevelTheme.MAGNETIC_CITY -> Color(0xFF1E88E5)
-                MarioLevelTheme.POLAR_AURORA_PEAKS -> Color(0xFF26A69A)
-                MarioLevelTheme.TOY_BLOCK_TOWN -> Color(0xFFEF5350)
-                MarioLevelTheme.HOURGLASS_SANDSTORM -> Color(0xFFC68425)
-                MarioLevelTheme.SOLAR_CORE_REACTOR -> Color(0xFFE65100)
-                MarioLevelTheme.COSMIC_EMPEROR_PALACE -> Color(0xFF6A1B9A)
-                else -> Color(0xFFC85A28)
-            }
+            val base = MarioWorldRegistry.findPack(theme)?.brickColor(theme) ?: Color(0xFFC85A28)
             val hi = base.copy(alpha = 0.85f)
             drawRect(base, Offset(px, py), Size(s + 0.5f, s + 0.5f))
             drawLine(Color(0x66FFFFFF), Offset(px, py + 2f), Offset(px + s, py + 2f), strokeWidth = 2f)
@@ -2306,36 +886,7 @@ private fun DrawScope.drawHdTile(
         }
 
         TileType.HARD_BLOCK -> {
-            val hardBase = MarioWorldRegistry.findPack(theme)?.hardBlockColor(theme) ?: when (theme) {
-                MarioLevelTheme.BAMBOO_VALLEY -> Color(0xFF66BB6A)
-                MarioLevelTheme.GOLDEN_TEMPLE -> Color(0xFFFFB300)
-                MarioLevelTheme.CANDY_VILLAGE -> Color(0xFFF48FB1)
-                MarioLevelTheme.GHOST_SHIP -> Color(0xFF5D4037)
-                MarioLevelTheme.VOLCANO_PEAK -> Color(0xFF8D2812)
-                MarioLevelTheme.DIAMOND_ICE_CAVE -> Color(0xFF4DD0E1)
-                MarioLevelTheme.TIME_ZERO_ZONE -> Color(0xFF29B6F6)
-                MarioLevelTheme.GOLDEN_SKY_BRIDGE -> Color(0xFFFFCA28)
-                MarioLevelTheme.SHADOW_THRONE -> Color(0xFF4A148C)
-                MarioLevelTheme.GLOW_MUSHROOM_GARDEN -> Color(0xFF7E57C2)
-                MarioLevelTheme.DINO_FOSSIL_VALLEY -> Color(0xFFD84315)
-                MarioLevelTheme.CLOUD_RAIL_VIADUCT -> Color(0xFF78909C)
-                MarioLevelTheme.ATLANTIS_RUINS -> Color(0xFF4DB6AC)
-                MarioLevelTheme.TESLA_LAB -> Color(0xFF29B6F6)
-                MarioLevelTheme.ORIGAMI_WORLD -> Color(0xFFFFAB91)
-                MarioLevelTheme.FLOATING_LIBRARY -> Color(0xFFFFB300)
-                MarioLevelTheme.AIRSHIP_ARMADA -> Color(0xFF8D6E63)
-                MarioLevelTheme.OMEGA_CITADEL -> Color(0xFFFFB300)
-                MarioLevelTheme.SHINOBI_ROOFTOPS -> Color(0xFF607D8B)
-                MarioLevelTheme.MINE_RAIL_TUNNEL -> Color(0xFFA1887F)
-                MarioLevelTheme.MIDNIGHT_CIRCUS -> Color(0xFFFFCA28)
-                MarioLevelTheme.MAGNETIC_CITY -> Color(0xFF546E7A)
-                MarioLevelTheme.POLAR_AURORA_PEAKS -> Color(0xFF80DEEA)
-                MarioLevelTheme.TOY_BLOCK_TOWN -> Color(0xFF66BB6A)
-                MarioLevelTheme.HOURGLASS_SANDSTORM -> Color(0xFFE6A23C)
-                MarioLevelTheme.SOLAR_CORE_REACTOR -> Color(0xFFFFAB00)
-                MarioLevelTheme.COSMIC_EMPEROR_PALACE -> Color(0xFFB388FF)
-                else -> Color(0xFF9E7B56)
-            }
+            val hardBase = MarioWorldRegistry.findPack(theme)?.hardBlockColor(theme) ?: Color(0xFF9E7B56)
             drawRect(hardBase, Offset(px, py), Size(s + 0.5f, s + 0.5f))
             drawLine(Color(0x88FFFFFF), Offset(px + 2f, py + 2f), Offset(px + s - 2f, py + 2f), strokeWidth = 3f)
             drawLine(Color(0x88FFFFFF), Offset(px + 2f, py + 2f), Offset(px + 2f, py + s - 2f), strokeWidth = 3f)
@@ -2350,4 +901,3 @@ private fun DrawScope.drawHdTile(
         TileType.EMPTY -> Unit
     }
 }
-

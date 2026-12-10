@@ -1,0 +1,75 @@
+package com.muzrc.caturmy.mario.worlds.world3
+
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import com.muzrc.caturmy.mario.MarioLevelDef
+import com.muzrc.caturmy.mario.MarioLevelPhysics
+import com.muzrc.caturmy.mario.MarioLevelTheme
+import com.muzrc.caturmy.mario.MarioParticle
+import com.muzrc.caturmy.mario.worlds.MarioWorldPack
+
+internal object World3Pack : MarioWorldPack {
+
+    override val worldNumber: Int = 3
+
+    override val themes: Set<MarioLevelTheme> = setOf(
+        MarioLevelTheme.BAMBOO_VALLEY,
+        MarioLevelTheme.GOLDEN_TEMPLE,
+        MarioLevelTheme.CANDY_VILLAGE,
+        MarioLevelTheme.GHOST_SHIP,
+        MarioLevelTheme.VOLCANO_PEAK,
+        MarioLevelTheme.DIAMOND_ICE_CAVE,
+        MarioLevelTheme.TIME_ZERO_ZONE,
+        MarioLevelTheme.GOLDEN_SKY_BRIDGE,
+        MarioLevelTheme.SHADOW_THRONE
+    )
+
+    override val settingsSummary: String =
+        "World 3 (3-1..3-9): Buluh (3-1), Beban Kuil (3-2), Karamel (3-3), Kapal Hantu (3-4), Gunung Berapi 230s (3-5), Ais Cermin (3-6), Sifar Masa (3-7), Kayangan (3-8), Maharaja Bayang 190s (3-9)"
+
+    override fun buildLevels(): List<MarioLevelDef> = World3Levels.buildLevels()
+
+    override fun themeAccent(theme: MarioLevelTheme): Color = world3ThemeAccent(theme)
+    override fun castleColor(theme: MarioLevelTheme): Color = world3CastleColor(theme)
+    override fun brickColor(theme: MarioLevelTheme): Color = world3BrickColor(theme)
+    override fun hardBlockColor(theme: MarioLevelTheme): Color = world3HardBlockColor(theme)
+
+    override fun DrawScope.drawParallaxBackground(
+        theme: MarioLevelTheme,
+        camX: Float,
+        tilePx: Float,
+        animTime: Float
+    ) = drawWorld3Parallax(theme, camX, tilePx, animTime)
+
+    override fun DrawScope.drawFloorHazard(
+        theme: MarioLevelTheme,
+        camX: Float,
+        tilePx: Float,
+        animTime: Float
+    ) = drawWorld3FloorHazard(theme, camX, tilePx, animTime)
+
+    override fun DrawScope.drawGroundTile(
+        theme: MarioLevelTheme,
+        px: Float,
+        py: Float,
+        s: Float
+    ) = drawWorld3GroundTile(theme, px, py, s)
+
+    override fun DrawScope.drawAmbientParticle(
+        theme: MarioLevelTheme,
+        px: Float,
+        py: Float,
+        s: Float,
+        col: Color,
+        alpha: Float
+    ): Boolean = drawWorld3AmbientParticle(theme, px, py, s, col, alpha)
+
+    override fun spawnAmbientParticles(
+        theme: MarioLevelTheme,
+        phys: MarioLevelPhysics,
+        cameraX: Float,
+        out: MutableList<MarioParticle>
+    ) = spawnWorld3AmbientParticles(theme, phys, cameraX, out)
+
+    override fun brickShardColor(theme: MarioLevelTheme): Long = world3BrickShardColor(theme)
+}
