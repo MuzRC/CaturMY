@@ -160,7 +160,16 @@ private fun MarioPlayingScreen(
                     modifier = Modifier.fillMaxSize()
                 )
 
-                if (uiState.statusBanner == null && (uiState.isDevSandbox || uiState.levelDef.physics.badgeLabel != "Fizik Klasik")) {
+                val totalCp = uiState.levelDef.checkpointCols.size
+                val reachedCp = if (uiState.activeCheckpointCol != null) {
+                    uiState.levelDef.checkpointCols.count { it <= uiState.activeCheckpointCol }
+                } else {
+                    0
+                }
+
+                if (uiState.statusBanner == null &&
+                    (uiState.isDevSandbox || uiState.levelDef.physics.badgeLabel != "Fizik Klasik" || totalCp > 0)
+                ) {
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -180,6 +189,22 @@ private fun MarioPlayingScreen(
                                 Text(
                                     text = devTag,
                                     color = devColor,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        if (totalCp > 0) {
+                            val cpCol = if (reachedCp > 0) Color(0xFF69F0AE) else Color(0xFFB0BEC5)
+                            Box(
+                                modifier = Modifier
+                                    .background(Color(0xBB000000), RoundedCornerShape(8.dp))
+                                    .border(1.dp, cpCol, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 8.dp, vertical = 3.dp)
+                            ) {
+                                Text(
+                                    text = "CP $reachedCp/$totalCp",
+                                    color = cpCol,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.ExtraBold
                                 )
@@ -405,6 +430,60 @@ private fun MarioPlayingScreen(
                                         fontWeight = FontWeight.ExtraBold,
                                         fontSize = 11.sp
                                     )
+                                }
+                            }
+                        }
+
+                        // Butang pintas lompat terus ke Checkpoint (khas Mod Ujian Sandbox)
+                        val cps = uiState.levelDef.checkpointCols
+                        if (cps.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(
+                                    text = "Lompat Pantas Checkpoint (Zon Ujian)",
+                                    color = Color(0xFF69F0AE),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    val isStart = uiState.activeCheckpointCol == null
+                                    Box(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .background(if (isStart) Color(0xFF69F0AE) else DeepSurface, RoundedCornerShape(8.dp))
+                                            .border(1.dp, if (isStart) Color(0xFF69F0AE) else BorderGray, RoundedCornerShape(8.dp))
+                                            .clickable { viewModel.jumpToDevCheckpoint(null) }
+                                            .padding(vertical = 7.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(
+                                            text = "Mula",
+                                            color = if (isStart) PureBlack else PureWhite,
+                                            fontWeight = FontWeight.ExtraBold,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                    cps.forEachIndexed { idx, cpCol ->
+                                        val selected = uiState.activeCheckpointCol == cpCol
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .background(if (selected) Color(0xFF69F0AE) else DeepSurface, RoundedCornerShape(8.dp))
+                                                .border(1.dp, if (selected) Color(0xFF69F0AE) else BorderGray, RoundedCornerShape(8.dp))
+                                                .clickable { viewModel.jumpToDevCheckpoint(cpCol) }
+                                                .padding(vertical = 7.dp),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Text(
+                                                text = "CP${idx + 1}",
+                                                color = if (selected) PureBlack else PureWhite,
+                                                fontWeight = FontWeight.ExtraBold,
+                                                fontSize = 10.sp
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -699,14 +778,28 @@ private fun MarioWorldCanvas(
             }
         }
 
-        // 2. Kesan dasar dunia (Lava/Magma, Lautan Awan, Asid, Plasma, dll.)
+        // 2. Kesan dasar dunia (Lava/Magma, Lautan Awan, Asid, Sungai, Plasma, dll.)
         if (worldPack != null) {
             with(worldPack) {
                 drawFloorHazard(theme, camX, tilePx, uiState.animTime)
             }
         }
 
-        // 3. Tiang Bendera & Istana Penamat di hujung tahap
+        // 3a. Bendera Semakan (Checkpoints) sepanjang tahap maraton
+        val activeCp = uiState.activeCheckpointCol
+        uiState.levelDef.checkpointCols.forEach { cpCol ->
+            val cpScreenX = (cpCol - camX) * tilePx
+            if (cpScreenX > -tilePx * 2 && cpScreenX < size.width + tilePx * 2) {
+                drawCheckpointFlag(
+                    screenX = cpScreenX,
+                    tilePx = tilePx,
+                    activated = activeCp != null && cpCol <= activeCp,
+                    animTime = uiState.animTime
+                )
+            }
+        }
+
+        // 3b. Tiang Bendera & Istana Penamat di hujung tahap
         val flagScreenX = (uiState.levelDef.flagCol - camX) * tilePx
         if (flagScreenX > -tilePx * 6 && flagScreenX < size.width + tilePx * 8) {
             drawFlagpoleAndCastle(

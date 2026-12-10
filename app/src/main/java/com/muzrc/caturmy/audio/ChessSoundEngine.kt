@@ -181,6 +181,11 @@ class ChessSoundEngine(private val context: Context) {
         if (vibrationEnabled) vibrate(18L)
     }
 
+    fun playMarioCheckpoint(soundEnabled: Boolean, vibrationEnabled: Boolean) {
+        if (soundEnabled) playPcm(generateChime(listOf(587.33, 739.99, 880.0, 1174.66), noteMs = 55, gain = 0.78))
+        if (vibrationEnabled) vibrate(30L)
+    }
+
     // =========================================================================
     // PENJANA TEMA 8-BIT SUPER MARIO (7 GAYA • SATU PUSINGAN PENUH, TANPA LOOP)
     // =========================================================================

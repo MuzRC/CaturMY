@@ -96,7 +96,8 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     TOY_BLOCK_TOWN(MarioBgmStyle.OVERWORLD),
     HOURGLASS_SANDSTORM(MarioBgmStyle.CASTLE),
     SOLAR_CORE_REACTOR(MarioBgmStyle.COSMIC_EMPEROR),
-    COSMIC_EMPEROR_PALACE(MarioBgmStyle.COSMIC_EMPEROR)
+    COSMIC_EMPEROR_PALACE(MarioBgmStyle.COSMIC_EMPEROR),
+    EMERALD_WATERFALL(MarioBgmStyle.OVERWORLD)
 }
 
 data class MarioLevelPhysics(
@@ -134,7 +135,8 @@ data class MarioLevelDef(
     val tiles: List<List<TileType>>,
     val initialCoins: List<Pair<Int, Int>>,
     val initialEnemies: List<Triple<Int, Int, EnemyKind>>,
-    val physics: MarioLevelPhysics = MarioLevelPhysics()
+    val physics: MarioLevelPhysics = MarioLevelPhysics(),
+    val checkpointCols: List<Int> = emptyList()
 )
 
 enum class EnemyKind {
@@ -256,6 +258,7 @@ data class MarioUiState(
     val isDevSandbox: Boolean = false,
     val devGodMode: Boolean = false,
     val currentLevelIndex: Int = 0,
+    val activeCheckpointCol: Int? = null,
     val levelDef: MarioLevelDef = MarioLevels.getLevel(0),
     val tiles: List<List<TileType>> = MarioLevels.getLevel(0).tiles,
     val player: MarioPlayerState = MarioPlayerState(),

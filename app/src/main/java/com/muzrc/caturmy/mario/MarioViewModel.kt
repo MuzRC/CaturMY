@@ -1,7 +1,5 @@
 package com.muzrc.caturmy.mario
 
-import com.muzrc.caturmy.mario.worlds.MarioWorldRegistry
-
 import android.app.Application
 import android.content.Context
 import androidx.lifecycle.AndroidViewModel
@@ -9,6 +7,7 @@ import com.muzrc.caturmy.audio.ChessSoundEngine
 import com.muzrc.caturmy.data.AppPreferences
 import com.muzrc.caturmy.data.GameTypes
 import com.muzrc.caturmy.data.MatchRecord
+import com.muzrc.caturmy.mario.worlds.MarioWorldRegistry
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -204,7 +203,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             score = 0,
             power = MarioPower.SMALL,
             spawnX = 2.5f,
-            spawnY = 10.0f
+            spawnY = 10.0f,
+            activeCheckpointCol = null
         )
         _uiState.update {
             it.copy(
@@ -241,6 +241,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             power = startPower,
             spawnX = 2.5f,
             spawnY = 10.0f,
+            activeCheckpointCol = null,
             customBanner = "MOD UJIAN • WORLD ${def.code} • ${def.title.uppercase()}"
         )
         _uiState.update {
@@ -254,6 +255,38 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             )
         }
         playThemeOnceForCurrentLevel()
+    }
+
+    fun jumpToDevCheckpoint(checkpointCol: Int?) {
+        val cur = _uiState.value
+        if (!cur.isDevSandbox) return
+        val def = cur.levelDef
+        val validCp = checkpointCol?.takeIf { it in def.checkpointCols }
+        val cpNum = if (validCp != null) def.checkpointCols.indexOf(validCp) + 1 else 0
+        clearInput()
+        loadLevelInternal(
+            levelIndex = cur.currentLevelIndex,
+            lives = 99,
+            coins = cur.coinCount,
+            score = cur.score,
+            power = cur.player.power,
+            spawnX = validCp?.toFloat() ?: 2.5f,
+            spawnY = 10.0f,
+            activeCheckpointCol = validCp,
+            customBanner = if (validCp != null) {
+                "MOD UJIAN • CHECKPOINT $cpNum/${def.checkpointCols.size} (WORLD ${def.code})"
+            } else {
+                "MOD UJIAN • MULA WORLD ${def.code}"
+            }
+        )
+        _uiState.update {
+            it.copy(
+                isPaused = false,
+                isGameOver = false,
+                isAllCleared = false,
+                saveNotice = null
+            )
+        }
     }
 
     fun restartCurrentLevel() {
@@ -297,7 +330,10 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val safeIdx = save.levelIndex.coerceIn(0, MarioLevels.allLevels.lastIndex)
+        val def = MarioLevels.getLevel(safeIdx)
         val syncedUnlocked = prefs.unlockMarioLevel(safeIdx)
+        val spawnX = save.playerX.coerceAtLeast(2.0f)
+        val restoredCp = def.checkpointCols.lastOrNull { it <= spawnX.toInt() }
         clearInput()
         historySavedForRun = false
         loadLevelInternal(
@@ -306,8 +342,9 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             coins = save.coins.coerceAtLeast(0),
             score = save.score.coerceAtLeast(0),
             power = save.power,
-            spawnX = save.playerX.coerceAtLeast(2.0f),
-            spawnY = save.playerY.coerceIn(1.0f, 10.2f)
+            spawnX = spawnX,
+            spawnY = save.playerY.coerceIn(1.0f, 10.2f),
+            activeCheckpointCol = restoredCp
         )
         _uiState.update {
             it.copy(
@@ -318,7 +355,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 isDevSandbox = false,
                 devGodMode = false,
                 maxUnlockedLevel = syncedUnlocked,
-                statusBanner = "SIMPANAN DIMUAT • WORLD ${MarioLevels.getLevel(safeIdx).code}",
+                statusBanner = "SIMPANAN DIMUAT • WORLD ${def.code}",
                 bannerTimer = 1.6f
             )
         }
@@ -454,7 +491,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             clearInput()
             stopBgm()
         }
-        // Tidak sambung semula bunyi tema bila unpause - kekal senyap sampai ulang/dunia baru
         _uiState.update { it.copy(isPaused = nextPaused, saveNotice = null) }
     }
 
@@ -476,20 +512,30 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         power: MarioPower,
         spawnX: Float,
         spawnY: Float,
+        activeCheckpointCol: Int? = null,
         customBanner: String? = null
     ) {
         val def = MarioLevels.getLevel(levelIndex)
         val diff = _uiState.value.difficulty
         val enemySpeed = ENEMY_WALK_SPEED * def.physics.enemySpeedScale * diff.enemySpeedMult
-        val enemies = def.initialEnemies.map { (c, r, kind) ->
-            MarioEnemy(
-                id = nextEntityId++,
-                kind = kind,
-                x = c.toFloat(),
-                y = r.toFloat(),
-                vx = -enemySpeed
-            )
-        }
+        val safeSpawnCol = spawnX.toInt()
+        val enemies = def.initialEnemies
+            .filter { (c, _, _) ->
+                if (activeCheckpointCol != null) {
+                    c >= activeCheckpointCol - 6 && c !in (safeSpawnCol - 2)..(safeSpawnCol + 4)
+                } else {
+                    true
+                }
+            }
+            .map { (c, r, kind) ->
+                MarioEnemy(
+                    id = nextEntityId++,
+                    kind = kind,
+                    x = c.toFloat(),
+                    y = r.toFloat(),
+                    vx = -enemySpeed
+                )
+            }
         val coinList = def.initialCoins.map { (c, r) -> MarioCoin(c, r, false) }
         val playerH = if (power == MarioPower.SMALL) 0.92f else 1.62f
         val safeY = minOf(spawnY, (MarioLevels.ROWS - 2).toFloat() - playerH)
@@ -502,20 +548,22 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         _uiState.update { state ->
             state.copy(
                 currentLevelIndex = def.index,
+                activeCheckpointCol = activeCheckpointCol,
                 levelDef = def,
-                tiles = def.tiles.map { it.toList() },
+                tiles = def.tiles,
                 player = MarioPlayerState(
                     x = spawnX,
                     y = safeY,
                     power = power,
-                    onGround = false
+                    onGround = false,
+                    invulnTimer = if (activeCheckpointCol != null) 1.5f else 0f
                 ),
                 enemies = enemies,
                 items = emptyList(),
                 fireballs = emptyList(),
                 coins = coinList,
                 particles = emptyList(),
-                cameraX = (spawnX - 4f).coerceAtLeast(0f),
+                cameraX = (spawnX - 4f).coerceIn(0f, (def.widthCols - 16).coerceAtLeast(0).toFloat()),
                 score = score,
                 coinCount = coins,
                 lives = lives,
@@ -528,7 +576,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     // =========================================================================
-    // GELUNG SIMULASI 60FPS + FIZIK KHAS 45 DUNIA + KESUKARAN + SANDBOX
+    // GELUNG SIMULASI 60FPS DIOPTIMUMKAN + CHECKPOINT + FIZIK KHAS DUNIA
     // =========================================================================
     fun stepFrame(dtRaw: Float) {
         val cur = _uiState.value
@@ -548,7 +596,25 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         val nextBanner = if (nextBannerTimer <= 0f) null else cur.statusBanner
         fireballCooldown = (fireballCooldown - dt).coerceAtLeast(0f)
 
-        val mutableTiles = cur.tiles.map { it.toMutableList() }.toMutableList()
+        // Optimasi 60 FPS: tiada salinan grid tiles pada bingkai biasa; cuma salin 1 baris bila blok diubah
+        var activeTiles: List<List<TileType>> = cur.tiles
+        var tilesMutated = false
+        fun setTile(row: Int, col: Int, value: TileType) {
+            if (row !in activeTiles.indices || col !in activeTiles[row].indices) return
+            val outer = if (tilesMutated) {
+                @Suppress("UNCHECKED_CAST")
+                activeTiles as MutableList<List<TileType>>
+            } else {
+                activeTiles.toMutableList().also {
+                    activeTiles = it
+                    tilesMutated = true
+                }
+            }
+            val updatedRow = outer[row].toMutableList()
+            updatedRow[col] = value
+            outer[row] = updatedRow
+        }
+
         val newParticles = updateParticles(cur.particles, dt).toMutableList()
         var score = cur.score
         var coinCount = cur.coinCount
@@ -585,17 +651,24 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             p = p.copy(y = ny, vy = nvy, deadTimer = nextDeadTimer)
 
             if (nextDeadTimer >= 1.55f) {
+                val cp = cur.activeCheckpointCol
+                val respawnX = cp?.toFloat() ?: 2.5f
+
                 if (cur.isDevSandbox) {
-                    // Mod Ujian Sandbox: respawn terus dengan kuasa ujian tanpa Game Over & tanpa ubah rekod
                     loadLevelInternal(
                         levelIndex = cur.currentLevelIndex,
                         lives = 99,
                         coins = coinCount,
                         score = score,
                         power = devSelectedPower,
-                        spawnX = 2.5f,
+                        spawnX = respawnX,
                         spawnY = 10.0f,
-                        customBanner = "MOD UJIAN • ULANG WORLD ${cur.levelDef.code}"
+                        activeCheckpointCol = cp,
+                        customBanner = if (cp != null) {
+                            "MOD UJIAN • CHECKPOINT (WORLD ${cur.levelDef.code})"
+                        } else {
+                            "MOD UJIAN • ULANG WORLD ${cur.levelDef.code}"
+                        }
                     )
                     playThemeOnceForCurrentLevel()
                 } else if (lives > 1) {
@@ -605,8 +678,10 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         coins = coinCount,
                         score = score,
                         power = MarioPower.SMALL,
-                        spawnX = 2.5f,
-                        spawnY = 10.0f
+                        spawnX = respawnX,
+                        spawnY = 10.0f,
+                        activeCheckpointCol = cp,
+                        customBanner = if (cp != null) "SAMBUNG CHECKPOINT • WORLD ${cur.levelDef.code}" else null
                     )
                     playThemeOnceForCurrentLevel()
                 } else {
@@ -652,7 +727,6 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             if (slideTimer >= 2.2f) {
                 val nextLevel = cur.currentLevelIndex + 1
                 if (cur.isDevSandbox) {
-                    // Mod Sandbox: terus sambung ujian ke dunia seterusnya TANPA unlock / save / rekod skor!
                     if (nextLevel < MarioLevels.allLevels.size) {
                         val nextDef = MarioLevels.getLevel(nextLevel)
                         loadLevelInternal(
@@ -663,6 +737,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                             power = p.power,
                             spawnX = 2.5f,
                             spawnY = 10.0f,
+                            activeCheckpointCol = null,
                             customBanner = "MOD UJIAN • WORLD ${nextDef.code} • ${nextDef.title.uppercase()}"
                         )
                         playThemeOnceForCurrentLevel()
@@ -707,6 +782,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         power = p.power,
                         spawnX = 2.5f,
                         spawnY = 10.0f,
+                        activeCheckpointCol = null,
                         customBanner = if (newlyUnlocked) {
                             "WORLD ${nextDef.code} TERBUKA! • ${nextDef.title.uppercase()}"
                         } else {
@@ -856,7 +932,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val rightCol = floor(nx + p.width).toInt()
             val topRow = floor(p.y + 0.08f).toInt()
             val botRow = floor(p.y + p.height - 0.08f).toInt()
-            if (anySolidInCol(mutableTiles, rightCol, topRow, botRow)) {
+            if (anySolidInCol(activeTiles, rightCol, topRow, botRow)) {
                 nx = rightCol.toFloat() - p.width - 0.002f
                 vx = 0f
             }
@@ -864,7 +940,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val leftCol = floor(nx).toInt()
             val topRow = floor(p.y + 0.08f).toInt()
             val botRow = floor(p.y + p.height - 0.08f).toInt()
-            if (anySolidInCol(mutableTiles, leftCol, topRow, botRow)) {
+            if (anySolidInCol(activeTiles, leftCol, topRow, botRow)) {
                 nx = (leftCol + 1).toFloat() + 0.002f
                 vx = 0f
             }
@@ -878,7 +954,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val botRow = floor(ny + p.height).toInt()
             val leftCol = floor(nx + 0.08f).toInt()
             val rightCol = floor(nx + p.width - 0.08f).toInt()
-            if (anySolidInRow(mutableTiles, botRow, leftCol, rightCol)) {
+            if (anySolidInRow(activeTiles, botRow, leftCol, rightCol)) {
                 ny = botRow.toFloat() - p.height - 0.002f
                 vy = 0f
                 onGround = true
@@ -887,18 +963,18 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val topRow = floor(ny).toInt()
             val leftCol = floor(nx + 0.12f).toInt()
             val rightCol = floor(nx + p.width - 0.12f).toInt()
-            if (anySolidInRow(mutableTiles, topRow, leftCol, rightCol)) {
+            if (anySolidInRow(activeTiles, topRow, leftCol, rightCol)) {
                 val hitCol = floor(nx + p.width / 2f).toInt().coerceIn(leftCol, rightCol)
-                val targetCol = if (isSolidTile(mutableTiles, topRow, hitCol)) hitCol else {
-                    if (isSolidTile(mutableTiles, topRow, leftCol)) leftCol else rightCol
+                val targetCol = if (isSolidTile(activeTiles, topRow, hitCol)) hitCol else {
+                    if (isSolidTile(activeTiles, topRow, leftCol)) leftCol else rightCol
                 }
-                val hitTile = getTile(mutableTiles, topRow, targetCol)
+                val hitTile = getTile(activeTiles, topRow, targetCol)
                 ny = (topRow + 1).toFloat() + 0.004f
                 vy = 1.2f
 
                 when (hitTile) {
                     TileType.QUESTION_COIN -> {
-                        mutableTiles[topRow][targetCol] = TileType.USED_BLOCK
+                        setTile(topRow, targetCol, TileType.USED_BLOCK)
                         score += 200
                         addCoins(1)
                         soundEngine.playMarioCoin(sfx, vib)
@@ -917,7 +993,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                         )
                     }
                     TileType.QUESTION_POWER -> {
-                        mutableTiles[topRow][targetCol] = TileType.USED_BLOCK
+                        setTile(topRow, targetCol, TileType.USED_BLOCK)
                         val spawnKind = if (p.power == MarioPower.SMALL) ItemKind.MUSHROOM else ItemKind.FIRE_FLOWER
                         newItems.add(
                             MarioItem(
@@ -933,7 +1009,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     TileType.BRICK -> {
                         if (p.power != MarioPower.SMALL) {
-                            mutableTiles[topRow][targetCol] = TileType.EMPTY
+                            setTile(topRow, targetCol, TileType.EMPTY)
                             score += 50
                             soundEngine.playMarioBrickBreak(sfx, vib)
                             spawnBrickShards(targetCol + 0.5f, topRow + 0.5f, cur.levelDef.theme, newParticles)
@@ -946,7 +1022,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // Jatuh ke dalam jurang / lava -> mati (termasuk dalam Mod Ujian supaya jarak lompatan boleh diuji)
+        // Jatuh ke dalam jurang / lava -> mati
         if (ny > MarioLevels.ROWS + 0.6f) {
             stopBgm()
             soundEngine.playMarioHurt(sfx, vib)
@@ -973,31 +1049,46 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             isSkidding = isSkidding
         )
 
-        // 5. Kutip Syiling Terapung
-        val updatedCoins = cur.coins.map { coin ->
-            if (!coin.collected &&
-                p.x + p.width > coin.col + 0.18f && p.x < coin.col + 0.82f &&
-                p.y + p.height > coin.row + 0.18f && p.y < coin.row + 0.82f
+        // 5. Kutip Syiling Terapung (Optimasi 60 FPS: tiada salinan senarai jika tiada syiling dikutip)
+        var anyCoinHit = false
+        for (i in cur.coins.indices) {
+            val c = cur.coins[i]
+            if (!c.collected &&
+                p.x + p.width > c.col + 0.18f && p.x < c.col + 0.82f &&
+                p.y + p.height > c.row + 0.18f && p.y < c.row + 0.82f
             ) {
-                score += 100
-                addCoins(1)
-                soundEngine.playMarioCoin(sfx, vib)
-                newParticles.add(
-                    MarioParticle(
-                        x = coin.col + 0.5f,
-                        y = coin.row + 0.3f,
-                        vx = 0f,
-                        vy = -2.4f,
-                        colorArgb = 0xFFFFE082,
-                        size = 0.20f,
-                        life = 0.40f,
-                        maxLife = 0.40f,
-                        textPopup = "+100"
+                anyCoinHit = true
+                break
+            }
+        }
+        val updatedCoins = if (!anyCoinHit) {
+            cur.coins
+        } else {
+            cur.coins.map { coin ->
+                if (!coin.collected &&
+                    p.x + p.width > coin.col + 0.18f && p.x < coin.col + 0.82f &&
+                    p.y + p.height > coin.row + 0.18f && p.y < coin.row + 0.82f
+                ) {
+                    score += 100
+                    addCoins(1)
+                    soundEngine.playMarioCoin(sfx, vib)
+                    newParticles.add(
+                        MarioParticle(
+                            x = coin.col + 0.5f,
+                            y = coin.row + 0.3f,
+                            vx = 0f,
+                            vy = -2.4f,
+                            colorArgb = 0xFFFFE082,
+                            size = 0.20f,
+                            life = 0.40f,
+                            maxLife = 0.40f,
+                            textPopup = "+100"
+                        )
                     )
-                )
-                coin.copy(collected = true)
-            } else {
-                coin
+                    coin.copy(collected = true)
+                } else {
+                    coin
+                }
             }
         }
 
@@ -1013,13 +1104,13 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 var ivy = (itm.vy + GRAVITY * dt).coerceAtMost(MAX_FALL_SPEED)
                 var ix = itm.x + ivx * dt
                 val checkCol = if (ivx > 0f) floor(ix + 0.8f).toInt() else floor(ix).toInt()
-                if (isSolidTile(mutableTiles, floor(itm.y + 0.5f).toInt(), checkCol)) {
+                if (isSolidTile(activeTiles, floor(itm.y + 0.5f).toInt(), checkCol)) {
                     ivx = -ivx
                     ix = itm.x
                 }
                 var iy = itm.y + ivy * dt
                 val floorRow = floor(iy + 0.85f).toInt()
-                if (ivy > 0f && anySolidInRow(mutableTiles, floorRow, floor(ix + 0.1f).toInt(), floor(ix + 0.72f).toInt())) {
+                if (ivy > 0f && anySolidInRow(activeTiles, floorRow, floor(ix + 0.1f).toInt(), floor(ix + 0.72f).toInt())) {
                     iy = floorRow.toFloat() - 0.85f
                     ivy = 0f
                 }
@@ -1060,6 +1151,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
         // 7. Kemas kini Bebola Api Mario
         val survivingFireballs = mutableListOf<MarioFireball>()
         val enemies = cur.enemies.toMutableList()
+        var anyEnemyDied = false
         for (fb in fireballs) {
             val nLife = fb.life - dt
             if (nLife <= 0f) continue
@@ -1069,12 +1161,12 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             var fvy = nvy
 
             val wallCol = floor(fx + 0.22f).toInt()
-            if (isSolidTile(mutableTiles, floor(fy + 0.2f).toInt(), wallCol)) {
+            if (isSolidTile(activeTiles, floor(fy + 0.2f).toInt(), wallCol)) {
                 spawnFireSpark(fx, fy, newParticles)
                 continue
             }
             val floorRow = floor(fy + 0.42f).toInt()
-            if (fvy > 0f && isSolidTile(mutableTiles, floorRow, floor(fx + 0.2f).toInt())) {
+            if (fvy > 0f && isSolidTile(activeTiles, floorRow, floor(fx + 0.2f).toInt())) {
                 fy = floorRow.toFloat() - 0.44f
                 fvy = -8.2f
             }
@@ -1086,6 +1178,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 if (!e.alive || e.state == EnemyState.SQUASHED) continue
                 if (fx + 0.4f > e.x && fx < e.x + 0.85f && fy + 0.4f > e.y && fy < e.y + 0.95f) {
                     enemies[i] = e.copy(alive = false)
+                    anyEnemyDied = true
                     score += 200
                     soundEngine.playMarioStomp(sfx, vib)
                     spawnFireSpark(e.x + 0.4f, e.y + 0.4f, newParticles)
@@ -1101,7 +1194,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
-        // 8. Kemas kini Musuh (Goomba & Koopa Troopa) + interaksi dengan Mario (Kebal Musuh jika devGodMode)
+        // 8. Kemas kini Musuh (Goomba & Koopa Troopa) + interaksi dengan Mario
         val activeCamLeft = cur.cameraX - 4f
         val activeCamRight = cur.cameraX + 24f
 
@@ -1111,7 +1204,12 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
 
             if (e.state == EnemyState.SQUASHED) {
                 val nt = e.stateTimer - dt
-                enemies[i] = if (nt <= 0f) e.copy(alive = false) else e.copy(stateTimer = nt)
+                if (nt <= 0f) {
+                    enemies[i] = e.copy(alive = false)
+                    anyEnemyDied = true
+                } else {
+                    enemies[i] = e.copy(stateTimer = nt)
+                }
                 continue
             }
 
@@ -1124,20 +1222,21 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             val eW = 0.82f
 
             val sideCol = if (evx > 0f) floor(ex + eW).toInt() else floor(ex).toInt()
-            if (isSolidTile(mutableTiles, floor(e.y + eH * 0.5f).toInt(), sideCol)) {
+            if (isSolidTile(activeTiles, floor(e.y + eH * 0.5f).toInt(), sideCol)) {
                 evx = -evx
                 ex = e.x
             }
 
             var ey = e.y + evy * dt
             val botRow = floor(ey + eH).toInt()
-            if (evy > 0f && anySolidInRow(mutableTiles, botRow, floor(ex + 0.1f).toInt(), floor(ex + eW - 0.1f).toInt())) {
+            if (evy > 0f && anySolidInRow(activeTiles, botRow, floor(ex + 0.1f).toInt(), floor(ex + eW - 0.1f).toInt())) {
                 ey = botRow.toFloat() - eH - 0.002f
                 evy = 0f
             }
 
             if (ey > MarioLevels.ROWS + 1.5f) {
                 enemies[i] = e.copy(alive = false)
+                anyEnemyDied = true
                 continue
             }
 
@@ -1148,6 +1247,7 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                     if (!other.alive || other.state == EnemyState.SQUASHED) continue
                     if (ex + eW > other.x && ex < other.x + 0.82f && abs(ey - other.y) < 0.9f) {
                         enemies[j] = other.copy(alive = false)
+                        anyEnemyDied = true
                         score += 200
                         soundEngine.playMarioStomp(sfx, vib)
                         spawnFireSpark(other.x + 0.4f, other.y + 0.4f, newParticles)
@@ -1205,7 +1305,55 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             enemies[i] = e
         }
 
-        // 9. Semak Garisan Penamat (Tiang Bendera) -> Henti Tema & Buka Tahap (kecuali Mod Sandbox!)
+        // 8b. Semak Pengaktifan Bendera Semakan (Checkpoint) + Chime Khas Pendek
+        var activeCp = cur.activeCheckpointCol
+        var cpBanner: String? = null
+        var cpBannerTimer = 0f
+        val cpCols = cur.levelDef.checkpointCols
+        if (!p.isDead && cpCols.isNotEmpty()) {
+            for (idx in cpCols.indices) {
+                val cpCol = cpCols[idx]
+                if ((activeCp == null || cpCol > activeCp) && p.x + p.width >= cpCol + 0.2f) {
+                    activeCp = cpCol
+                    score += 500
+                    soundEngine.playMarioCheckpoint(sfx, vib)
+                    cpBanner = "CHECKPOINT ${idx + 1}/${cpCols.size} AKTIF!"
+                    cpBannerTimer = 1.8f
+                    newParticles.add(
+                        MarioParticle(
+                            x = cpCol + 0.5f,
+                            y = (MarioLevels.ROWS - 5).toFloat(),
+                            vx = 0f,
+                            vy = -2.2f,
+                            colorArgb = 0xFF69F0AE,
+                            size = 0.26f,
+                            life = 1.2f,
+                            maxLife = 1.2f,
+                            textPopup = "CHECKPOINT!"
+                        )
+                    )
+                    repeat(10) { k ->
+                        newParticles.add(
+                            MarioParticle(
+                                x = cpCol + 0.5f,
+                                y = (MarioLevels.ROWS - 4).toFloat(),
+                                vx = Random.nextFloat() * 6f - 3f,
+                                vy = -3.5f - Random.nextFloat() * 4f,
+                                colorArgb = if (k % 2 == 0) 0xFF69F0AE else 0xFFFFD54F,
+                                size = 0.16f,
+                                life = 0.65f,
+                                maxLife = 0.65f
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val finalTiles = if (tilesMutated) activeTiles.toList() else cur.tiles
+        val finalEnemies = if (anyEnemyDied) enemies.filter { it.alive } else enemies
+
+        // 9. Semak Garisan Penamat (Tiang Bendera) -> Henti Tema & Buka Tahap
         if (!p.isDead && p.x + p.width >= cur.levelDef.flagCol + 0.25f) {
             stopBgm()
             val heightRatio = ((MarioLevels.ROWS - 3 - p.y) / 8f).coerceIn(0.15f, 1.0f)
@@ -1248,9 +1396,10 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             )
             _uiState.update {
                 it.copy(
-                    tiles = mutableTiles.map { row -> row.toList() },
+                    activeCheckpointCol = activeCp,
+                    tiles = finalTiles,
                     player = p,
-                    enemies = enemies.filter { en -> en.alive },
+                    enemies = finalEnemies,
                     items = survivingItems,
                     fireballs = emptyList(),
                     coins = updatedCoins,
@@ -1274,9 +1423,10 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
 
         _uiState.update {
             it.copy(
-                tiles = mutableTiles.map { row -> row.toList() },
+                activeCheckpointCol = activeCp,
+                tiles = finalTiles,
                 player = p,
-                enemies = enemies.filter { en -> en.alive },
+                enemies = finalEnemies,
                 items = survivingItems,
                 fireballs = survivingFireballs,
                 coins = updatedCoins,
@@ -1287,8 +1437,8 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
                 lives = lives,
                 timeLeft = nextTimeLeft,
                 animTime = nextAnimTime,
-                statusBanner = nextBanner,
-                bannerTimer = nextBannerTimer
+                statusBanner = cpBanner ?: nextBanner,
+                bannerTimer = if (cpBanner != null) cpBannerTimer else nextBannerTimer
             )
         }
     }

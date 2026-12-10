@@ -219,6 +219,61 @@ internal fun DrawScope.drawHdMario(p: MarioPlayerState, x: Float, y: Float, s: F
     drawCircle(PureWhite, radius = headR * 0.28f, center = Offset(cx + dir * headR * 0.32f, headCy - headR * 0.72f))
 }
 
+internal fun DrawScope.drawCheckpointFlag(
+    screenX: Float,
+    tilePx: Float,
+    activated: Boolean,
+    animTime: Float
+) {
+    val baseY = (MarioLevels.ROWS - 2) * tilePx
+    val poleX = screenX + tilePx * 0.5f
+    val topY = baseY - tilePx * 3.1f
+
+    // Tapak batu kecil bendera semakan
+    drawRoundRect(
+        color = Color(0xFF455A64),
+        topLeft = Offset(poleX - tilePx * 0.34f, baseY - tilePx * 0.36f),
+        size = Size(tilePx * 0.68f, tilePx * 0.36f),
+        cornerRadius = CornerRadius(tilePx * 0.08f, tilePx * 0.08f)
+    )
+
+    // Tiang bendera
+    drawLine(
+        color = if (activated) MarioGold else Color(0xFFB0BEC5),
+        start = Offset(poleX, topY),
+        end = Offset(poleX, baseY - tilePx * 0.32f),
+        strokeWidth = tilePx * 0.12f,
+        cap = StrokeCap.Round
+    )
+
+    // Aura & bebola puncak
+    if (activated) {
+        val pulse = 0.35f + 0.25f * sin(animTime * 6f)
+        drawCircle(
+            color = Color(0xFF69F0AE).copy(alpha = pulse),
+            radius = tilePx * 0.68f,
+            center = Offset(poleX, topY)
+        )
+    }
+    drawCircle(
+        color = if (activated) MarioGold else Color(0xFFCFD8DC),
+        radius = tilePx * 0.20f,
+        center = Offset(poleX, topY)
+    )
+
+    // Kain bendera berkibar
+    val flutter = if (activated) sin(animTime * 9f) * tilePx * 0.08f else 0f
+    val flagTop = topY + tilePx * 0.18f
+    val flagPath = Path().apply {
+        moveTo(poleX + tilePx * 0.05f, flagTop)
+        lineTo(poleX + tilePx * 1.32f, flagTop + tilePx * 0.42f + flutter)
+        lineTo(poleX + tilePx * 0.05f, flagTop + tilePx * 0.88f)
+        close()
+    }
+    drawPath(flagPath, if (activated) Color(0xFF00E676) else Color(0xFFB71C1C))
+    drawPath(flagPath, if (activated) MarioGold else Color(0xFFCFD8DC), style = Stroke(width = 2.2f))
+}
+
 internal fun DrawScope.drawFlagpoleAndCastle(
     flagScreenX: Float,
     tilePx: Float,
