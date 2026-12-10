@@ -55,16 +55,18 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun reloadFromPrefs() {
+        if (!marioExtraPrefs.getBoolean("mario_world_revamp_lock_v2", false)) {
+            prefs.resetMarioUnlockedProgress()
+            prefs.clearMarioSave()
+            marioExtraPrefs.edit().putBoolean("mario_world_revamp_lock_v2", true).apply()
+        }
         val s = prefs.loadSettings()
         val save = prefs.loadMarioSave()
         val bests = prefs.loadMarioBestScores(MarioLevels.TOTAL_LEVELS)
         val savedDifficulty = MarioDifficulty.fromCode(
             marioExtraPrefs.getString("mario_difficulty", MarioDifficulty.MEDIUM.code)
         )
-        var maxUnlocked = prefs.loadMarioMaxUnlockedLevel()
-        if (save.exists && save.levelIndex > maxUnlocked) {
-            maxUnlocked = prefs.unlockMarioLevel(save.levelIndex)
-        }
+        val maxUnlocked = prefs.loadMarioMaxUnlockedLevel()
         _uiState.update {
             it.copy(
                 playerName = s.marioPlayerName,
@@ -358,9 +360,10 @@ class MarioViewModel(application: Application) : AndroidViewModel(application) {
             startFreshGame(0)
             return
         }
-        val safeIdx = save.levelIndex.coerceIn(0, MarioLevels.allLevels.lastIndex)
+        val currentMaxUnlocked = prefs.loadMarioMaxUnlockedLevel()
+        val safeIdx = save.levelIndex.coerceIn(0, currentMaxUnlocked.coerceAtMost(MarioLevels.allLevels.lastIndex))
         val def = MarioLevels.getLevel(safeIdx)
-        val syncedUnlocked = prefs.unlockMarioLevel(safeIdx)
+        val syncedUnlocked = currentMaxUnlocked
         val spawnX = save.playerX.coerceAtLeast(2.0f)
         val restoredCp = def.checkpointCols.lastOrNull { it <= spawnX.toInt() }
         clearInput()

@@ -153,10 +153,15 @@ data class MarioLevelDef(
 enum class BossVisualStyle {
     SUBMARINE_MECH,
     ETERNAL_MONARCH,
+    PYRAMID_GOLEM,
     LAVA_KING,
+    CLOCKWORK_MECH,
     GALAXY_GUARDIAN,
+    VOLCANO_TITAN,
     SHADOW_EMPEROR,
+    TESLA_CORE,
     OMEGA_GENERAL,
+    FROST_TITAN,
     COSMIC_EMPEROR
 }
 

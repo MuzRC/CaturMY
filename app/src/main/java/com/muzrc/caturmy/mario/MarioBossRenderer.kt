@@ -117,13 +117,11 @@ internal fun DrawScope.drawBossEnergyBarrier(
     val wallW = tilePx * 0.45f
     val pulse = 0.55f + 0.35f * sin(animTime * 8f)
 
-    // Cahaya luar dinding tenaga
     drawRect(
         color = accentColor.copy(alpha = 0.24f * pulse),
         topLeft = Offset(screenX - wallW * 0.6f, 0f),
         size = Size(wallW * 2.2f, floorY)
     )
-    // Teras dinding tenaga
     drawRect(
         brush = Brush.horizontalGradient(
             listOf(accentColor.copy(alpha = 0.2f), PureWhite.copy(alpha = 0.85f * pulse), accentColor.copy(alpha = 0.2f)),
@@ -133,7 +131,6 @@ internal fun DrawScope.drawBossEnergyBarrier(
         topLeft = Offset(screenX, 0f),
         size = Size(wallW, floorY)
     )
-    // Garis scan mendatar bergerak
     val shift = (animTime * tilePx * 3.5f) % (tilePx * 1.4f)
     var y = shift
     while (y < floorY) {
@@ -145,7 +142,6 @@ internal fun DrawScope.drawBossEnergyBarrier(
         )
         y += tilePx * 1.4f
     }
-    // Kunci tenaga di tengah dinding
     val lockCy = floorY - tilePx * 3.2f
     val lockCx = screenX + wallW * 0.5f
     drawCircle(Color(0xDD10131C), radius = tilePx * 0.42f, center = Offset(lockCx, lockCy))
@@ -214,20 +210,24 @@ internal fun DrawScope.drawHdBoss(
         )
     }
 
-    // Gelang tenaga berputar di belakang untuk Big Boss / Eternal Monarch
-    if (boss.def.visualStyle == BossVisualStyle.ETERNAL_MONARCH || boss.def.isBigBoss) {
+    // Gelang tenaga berputar di belakang untuk Big Boss (World 2-9, 5-9, 6-9)
+    val hasOrbitRing = boss.def.visualStyle == BossVisualStyle.ETERNAL_MONARCH ||
+        boss.def.visualStyle == BossVisualStyle.GALAXY_GUARDIAN ||
+        boss.def.visualStyle == BossVisualStyle.COSMIC_EMPEROR ||
+        boss.def.isBigBoss
+    if (hasOrbitRing) {
         val ringR = w * 0.62f
         drawCircle(
-            color = accent.copy(alpha = 0.45f * fadeAlpha),
+            color = accent.copy(alpha = 0.42f * fadeAlpha),
             radius = ringR,
             center = Offset(cx, cy - drawH * 0.05f),
-            style = Stroke(width = 3.5f)
+            style = Stroke(width = 3.2f)
         )
         for (k in 0 until 4) {
             val ang = animTime * 2.4f + k * 1.5707963f
             val ox = cx + cos(ang) * ringR
             val oy = (cy - drawH * 0.05f) + sin(ang) * ringR
-            drawCircle(accent, radius = s * 0.13f, center = Offset(ox, oy))
+            drawCircle(accent, radius = s * 0.12f, center = Offset(ox, oy))
         }
     }
 
@@ -246,10 +246,9 @@ internal fun DrawScope.drawHdBoss(
         cornerRadius = CornerRadius(w * 0.08f, w * 0.08f)
     )
 
-    // Badan perisai utama mengikut gaya visual bos
+    // Badan perisai & hiasan kepala mengikut gaya visual setiap bos World 1..6
     when (boss.def.visualStyle) {
         BossVisualStyle.SUBMARINE_MECH -> {
-            // Periskop atas kapal selam
             drawRect(accent, Offset(cx - w * 0.06f, drawY - drawH * 0.14f), Size(w * 0.12f, drawH * 0.22f))
             val periTipX = if (dir > 0f) cx - w * 0.06f else cx - w * 0.20f
             drawRoundRect(
@@ -258,8 +257,6 @@ internal fun DrawScope.drawHdBoss(
                 size = Size(w * 0.26f, drawH * 0.10f),
                 cornerRadius = CornerRadius(4f, 4f)
             )
-
-            // Badan kapsul perisai selam
             drawRoundRect(
                 color = primary,
                 topLeft = Offset(drawX + w * 0.06f, drawY + drawH * 0.14f),
@@ -273,7 +270,6 @@ internal fun DrawScope.drawHdBoss(
                 cornerRadius = CornerRadius(w * 0.28f, w * 0.28f),
                 style = Stroke(width = 3.2f)
             )
-            // Tingkap sonar bulat menyala menghadap Mario
             val visorX = cx + dir * w * 0.16f
             val visorY = drawY + drawH * 0.44f
             drawCircle(darkArmor, radius = w * 0.22f, center = Offset(visorX, visorY))
@@ -283,8 +279,156 @@ internal fun DrawScope.drawHdBoss(
             drawCircle(PureWhite.copy(alpha = fadeAlpha), radius = w * 0.045f, center = Offset(visorX + dir * w * 0.06f, visorY - w * 0.03f))
         }
 
+        BossVisualStyle.PYRAMID_GOLEM -> {
+            // Badan batu piramid bertingkat + teras firus (World 1-5)
+            val body = Path().apply {
+                moveTo(drawX + w * 0.06f, drawY + drawH * 0.84f)
+                lineTo(drawX + w * 0.24f, drawY + drawH * 0.12f)
+                lineTo(drawX + w * 0.76f, drawY + drawH * 0.12f)
+                lineTo(drawX + w * 0.94f, drawY + drawH * 0.84f)
+                close()
+            }
+            drawPath(body, primary)
+            drawPath(body, accent, style = Stroke(width = 3.2f))
+            // Puncak piramid emas
+            val apex = Path().apply {
+                moveTo(drawX + w * 0.30f, drawY + drawH * 0.12f)
+                lineTo(cx, drawY - drawH * 0.12f)
+                lineTo(drawX + w * 0.70f, drawY + drawH * 0.12f)
+                close()
+            }
+            drawPath(apex, accent)
+            drawCircle(Color(0xFF00E5FF).copy(alpha = fadeAlpha), radius = w * 0.13f, center = Offset(cx, drawY + drawH * 0.60f))
+            drawAngryEyes(cx, drawY + drawH * 0.34f, w, drawH, dir, if (boss.enraged) Color(0xFFFF1744) else Color(0xFFFFEB3B), fadeAlpha)
+        }
+
+        BossVisualStyle.CLOCKWORK_MECH -> {
+            // Dandang tembaga + cerobong wap + gear berputar (World 2-5)
+            drawRect(darkArmor, Offset(cx - dir * w * 0.26f - w * 0.07f, drawY - drawH * 0.12f), Size(w * 0.14f, drawH * 0.26f))
+            drawRoundRect(
+                color = primary,
+                topLeft = Offset(drawX + w * 0.08f, drawY + drawH * 0.14f),
+                size = Size(w * 0.84f, drawH * 0.70f),
+                cornerRadius = CornerRadius(w * 0.16f, w * 0.16f)
+            )
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(drawX + w * 0.08f, drawY + drawH * 0.14f),
+                size = Size(w * 0.84f, drawH * 0.70f),
+                cornerRadius = CornerRadius(w * 0.16f, w * 0.16f),
+                style = Stroke(width = 3.2f)
+            )
+            // Gear berputar di dada
+            val gearY = drawY + drawH * 0.62f
+            drawCircle(accent, radius = w * 0.15f, center = Offset(cx, gearY), style = Stroke(width = 3f))
+            for (t in 0 until 6) {
+                val ang = animTime * 3.0f + t * 1.0471976f
+                drawLine(
+                    color = accent,
+                    start = Offset(cx, gearY),
+                    end = Offset(cx + cos(ang) * (w * 0.19f), gearY + sin(ang) * (w * 0.19f)),
+                    strokeWidth = 2.6f
+                )
+            }
+            drawAngryEyes(cx, drawY + drawH * 0.35f, w, drawH, dir, if (boss.enraged) Color(0xFFFF1744) else Color(0xFF80D8FF), fadeAlpha)
+        }
+
+        BossVisualStyle.TESLA_CORE -> {
+            // Menara gegelung Tesla berkembar dengan arka elektrik (World 4-5)
+            drawRect(accent, Offset(drawX + w * 0.22f, drawY - drawH * 0.12f), Size(w * 0.10f, drawH * 0.28f))
+            drawRect(accent, Offset(drawX + w * 0.68f, drawY - drawH * 0.12f), Size(w * 0.10f, drawH * 0.28f))
+            drawCircle(Color(0xFF00E5FF).copy(alpha = fadeAlpha), radius = w * 0.10f, center = Offset(drawX + w * 0.27f, drawY - drawH * 0.14f))
+            drawCircle(Color(0xFF00E5FF).copy(alpha = fadeAlpha), radius = w * 0.10f, center = Offset(drawX + w * 0.73f, drawY - drawH * 0.14f))
+            drawLine(
+                color = PureWhite.copy(alpha = fadeAlpha),
+                start = Offset(drawX + w * 0.27f, drawY - drawH * 0.14f),
+                end = Offset(drawX + w * 0.73f, drawY - drawH * 0.14f),
+                strokeWidth = 2.6f
+            )
+            drawRoundRect(
+                color = primary,
+                topLeft = Offset(drawX + w * 0.08f, drawY + drawH * 0.15f),
+                size = Size(w * 0.84f, drawH * 0.69f),
+                cornerRadius = CornerRadius(w * 0.20f, w * 0.20f)
+            )
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(drawX + w * 0.08f, drawY + drawH * 0.15f),
+                size = Size(w * 0.84f, drawH * 0.69f),
+                cornerRadius = CornerRadius(w * 0.20f, w * 0.20f),
+                style = Stroke(width = 3.2f)
+            )
+            drawCircle(Color(0xFF00E5FF).copy(alpha = fadeAlpha), radius = w * 0.14f, center = Offset(cx, drawY + drawH * 0.62f))
+            drawAngryEyes(cx, drawY + drawH * 0.36f, w, drawH, dir, if (boss.enraged) Color(0xFFFF1744) else Color(0xFF84FFFF), fadeAlpha)
+        }
+
+        BossVisualStyle.FROST_TITAN -> {
+            // Titan Kristal Ais dengan mahkota duri glasier (World 5-5)
+            val iceCrown = Path().apply {
+                moveTo(drawX + w * 0.14f, drawY + drawH * 0.18f)
+                lineTo(drawX + w * 0.22f, drawY - drawH * 0.14f)
+                lineTo(drawX + w * 0.38f, drawY + drawH * 0.08f)
+                lineTo(cx, drawY - drawH * 0.18f)
+                lineTo(drawX + w * 0.62f, drawY + drawH * 0.08f)
+                lineTo(drawX + w * 0.78f, drawY - drawH * 0.14f)
+                lineTo(drawX + w * 0.86f, drawY + drawH * 0.18f)
+                close()
+            }
+            drawPath(iceCrown, Color(0xFF84FFFF).copy(alpha = fadeAlpha))
+            drawRoundRect(
+                color = primary,
+                topLeft = Offset(drawX + w * 0.07f, drawY + drawH * 0.16f),
+                size = Size(w * 0.86f, drawH * 0.68f),
+                cornerRadius = CornerRadius(w * 0.18f, w * 0.18f)
+            )
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(drawX + w * 0.07f, drawY + drawH * 0.16f),
+                size = Size(w * 0.86f, drawH * 0.68f),
+                cornerRadius = CornerRadius(w * 0.18f, w * 0.18f),
+                style = Stroke(width = 3.2f)
+            )
+            drawCircle(Color(0xFF69F0AE).copy(alpha = fadeAlpha), radius = w * 0.13f, center = Offset(cx, drawY + drawH * 0.62f))
+            drawAngryEyes(cx, drawY + drawH * 0.37f, w, drawH, dir, if (boss.enraged) Color(0xFFFF1744) else Color(0xFFE0F7FA), fadeAlpha)
+        }
+
+        BossVisualStyle.LAVA_KING,
+        BossVisualStyle.VOLCANO_TITAN,
+        BossVisualStyle.SHADOW_EMPEROR -> {
+            // Tanduk melengkung garang untuk Bos Lava, Gunung Berapi & Bayang (1-9, 3-5, 3-9)
+            val leftHorn = Path().apply {
+                moveTo(drawX + w * 0.16f, drawY + drawH * 0.22f)
+                lineTo(drawX + w * 0.04f, drawY - drawH * 0.14f)
+                lineTo(drawX + w * 0.32f, drawY + drawH * 0.14f)
+                close()
+            }
+            val rightHorn = Path().apply {
+                moveTo(drawX + w * 0.84f, drawY + drawH * 0.22f)
+                lineTo(drawX + w * 0.96f, drawY - drawH * 0.14f)
+                lineTo(drawX + w * 0.68f, drawY + drawH * 0.14f)
+                close()
+            }
+            drawPath(leftHorn, accent)
+            drawPath(rightHorn, accent)
+            drawRoundRect(
+                color = primary,
+                topLeft = Offset(drawX + w * 0.07f, drawY + drawH * 0.16f),
+                size = Size(w * 0.86f, drawH * 0.68f),
+                cornerRadius = CornerRadius(w * 0.22f, w * 0.22f)
+            )
+            drawRoundRect(
+                color = accent,
+                topLeft = Offset(drawX + w * 0.07f, drawY + drawH * 0.16f),
+                size = Size(w * 0.86f, drawH * 0.68f),
+                cornerRadius = CornerRadius(w * 0.22f, w * 0.22f),
+                style = Stroke(width = 3.2f)
+            )
+            drawCircle(accent.copy(alpha = 0.88f), radius = w * 0.13f, center = Offset(cx, drawY + drawH * 0.62f))
+            drawAngryEyes(cx, drawY + drawH * 0.38f, w, drawH, dir, if (boss.enraged) Color(0xFFFF1744) else Color(0xFFFFEA00), fadeAlpha)
+        }
+
         else -> {
-            // Badan Titan Berperisai + Mahkota / Tanduk diraja (Eternal Monarch & lain-lain)
+            // Badan Titan Berperisai + Mahkota Diraja (Galaxy Guardian, Omega General, Cosmic Emperor, Eternal Monarch)
             drawRoundRect(
                 color = primary,
                 topLeft = Offset(drawX + w * 0.08f, drawY + drawH * 0.16f),
@@ -298,7 +442,6 @@ internal fun DrawScope.drawHdBoss(
                 cornerRadius = CornerRadius(w * 0.22f, w * 0.22f),
                 style = Stroke(width = 3.2f)
             )
-            // Mahkota / Tanduk emas di puncak kepala
             val crown = Path().apply {
                 moveTo(drawX + w * 0.18f, drawY + drawH * 0.18f)
                 lineTo(drawX + w * 0.26f, drawY - drawH * 0.08f)
@@ -308,21 +451,8 @@ internal fun DrawScope.drawHdBoss(
                 close()
             }
             drawPath(crown, accent)
-            // Teras dada tenaga
             drawCircle(accent.copy(alpha = 0.85f), radius = w * 0.12f, center = Offset(cx, drawY + drawH * 0.62f))
-            // Mata garang menghadap Mario
-            val eyeBaseX = cx + dir * w * 0.14f
-            val eyeY = drawY + drawH * 0.38f
-            val eyeGlow = if (boss.enraged) Color(0xFFFF1744) else Color(0xFFFFEB3B)
-            drawOval(eyeGlow.copy(alpha = fadeAlpha), Offset(eyeBaseX - w * 0.15f, eyeY - h * 0.05f), Size(w * 0.13f, h * 0.09f))
-            drawOval(eyeGlow.copy(alpha = fadeAlpha), Offset(eyeBaseX + w * 0.04f, eyeY - h * 0.05f), Size(w * 0.13f, h * 0.09f))
-            drawLine(
-                color = PureBlack.copy(alpha = fadeAlpha),
-                start = Offset(eyeBaseX - w * 0.16f, eyeY - h * 0.08f),
-                end = Offset(eyeBaseX + w * 0.18f, eyeY - h * 0.03f),
-                strokeWidth = 3.5f,
-                cap = StrokeCap.Round
-            )
+            drawAngryEyes(cx, drawY + drawH * 0.38f, w, drawH, dir, if (boss.enraged) Color(0xFFFF1744) else Color(0xFFFFEB3B), fadeAlpha)
         }
     }
 
@@ -331,4 +461,25 @@ internal fun DrawScope.drawHdBoss(
         drawCircle(Color(0xFFFF1744), radius = s * 0.22f, center = Offset(cx, drawY - s * 0.45f))
         drawCircle(PureWhite, radius = s * 0.09f, center = Offset(cx, drawY - s * 0.45f))
     }
+}
+
+private fun DrawScope.drawAngryEyes(
+    cx: Float,
+    eyeY: Float,
+    w: Float,
+    h: Float,
+    dir: Float,
+    eyeGlow: Color,
+    fadeAlpha: Float
+) {
+    val eyeBaseX = cx + dir * w * 0.14f
+    drawOval(eyeGlow.copy(alpha = fadeAlpha), Offset(eyeBaseX - w * 0.15f, eyeY - h * 0.05f), Size(w * 0.13f, h * 0.09f))
+    drawOval(eyeGlow.copy(alpha = fadeAlpha), Offset(eyeBaseX + w * 0.04f, eyeY - h * 0.05f), Size(w * 0.13f, h * 0.09f))
+    drawLine(
+        color = PureBlack.copy(alpha = fadeAlpha),
+        start = Offset(eyeBaseX - w * 0.16f, eyeY - h * 0.08f),
+        end = Offset(eyeBaseX + w * 0.18f, eyeY - h * 0.03f),
+        strokeWidth = 3.5f,
+        cap = StrokeCap.Round
+    )
 }
