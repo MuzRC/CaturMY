@@ -99,7 +99,10 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     HOURGLASS_SANDSTORM(MarioBgmStyle.CASTLE),
     SOLAR_CORE_REACTOR(MarioBgmStyle.COSMIC_EMPEROR),
     COSMIC_EMPEROR_PALACE(MarioBgmStyle.COSMIC_EMPEROR),
-    EMERALD_WATERFALL(MarioBgmStyle.OVERWORLD)
+    EMERALD_WATERFALL(MarioBgmStyle.OVERWORLD),
+    STAINED_GLASS_CITY(MarioBgmStyle.UNDERGROUND),
+    SUNSET_WINDMILL(MarioBgmStyle.OVERWORLD),
+    GOLDEN_HIVE_CAVE(MarioBgmStyle.UNDERGROUND)
 }
 
 data class MarioLevelPhysics(

@@ -1,15 +1,17 @@
 ================================================================================
 CATURMY - REKOD KEMAJUAN & SPESIFIKASI TEKNIKAL SUPER MARIO (mario_update.txt)
-Tarikh Kemas Kini: 10 Disember 2026
+Tarikh Kemas Kini: 10 Disember 2026 (Selepas Fasa 2 World 6)
 Repo: MuzRC/CaturMY (Android Kotlin + Jetpack Compose, 100% Offline, Tanpa Iklan)
 ================================================================================
 
 1. RINGKASAN STATUS TERKINI
 ---------------------------
-- Jumlah tahap aktif sekarang: 46 tahap (World 1-1 hingga 5-9 + World 6-1).
+- Jumlah tahap aktif sekarang: 49 tahap (World 1-1 hingga 5-9 + World 6-1 hingga 6-4).
 - Struktur kod Mario sudah selesai di-refactor 100% secara modular mengikut folder World.
 - Enjin Checkpoint, Optimasi 60 FPS (peta panjang), Enjin Bos Sebenar, dan Melodi BGM ke-8
-  (MARATHON_BOSS) sudah dipasang lengkap dan sedia digunakan oleh tahap bos World 6.
+  (MARATHON_BOSS) sudah dipasang lengkap (Fasa 1).
+- World 6-2, 6-3, dan 6-4 (maraton 5 minit ~1,260 kolum, 4 Checkpoint setiap tahap) sudah
+  siap ditambah dalam subfolder masing-masing (Fasa 2).
 - Prinsip kerja ZIP berfasa: setiap ZIP fasa baharu HANYA mengandungi fail baharu atau fail
   yang benar-benar dikemas kini (jangan masukkan semula fail fasa lama yang tidak berubah).
 
@@ -22,7 +24,7 @@ data/
   AppPreferences.kt          -> Simpanan offline dinamik 100% ikut MarioLevels.TOTAL_LEVELS (tiada had hardcode)
 
 mario/
-  MarioModels.kt             -> Semua enum & data class (Theme, BGM, Difficulty, Physics, LevelDef, Boss, UiState)
+  MarioModels.kt             -> Semua enum & data class (Theme [49 tema], BGM [8 gaya], Difficulty, Physics, Boss, UiState)
   MarioLevels.kt             -> Hub dinamik (~1 KB); bina allLevels & TOTAL_LEVELS dari MarioWorldRegistry.packs
   MarioLevelBuilder.kt       -> Fungsi bina grid kongsi (createEmptyGrid, fillGround, placePipe, placeStairs, placePlatform)
   MarioViewModel.kt          -> Simulasi 60 FPS dioptimumkan (zero-copy tiles/coins), Checkpoint, Sandbox, integrasi Bos
@@ -38,8 +40,11 @@ mario/
     world3/                  -> World3Pack, World3Levels (3-1..3-9), World3Visuals, World3Effects
     world4/                  -> World4Pack, World4Levels (4-1..4-9), World4Visuals, World4Effects
     world5/                  -> World5Pack, World5Levels (5-1..5-9), World5Visuals, World5Effects
-    world6/                  -> World6Pack, World6StageModule, World6Segments (termasuk segBossArena)
-      w6_1/                  -> Stage6_1Module, Stage6_1Level, Stage6_1Visuals, Stage6_1Effects (World 6-1 aktif)
+    world6/                  -> World6Pack (daftar 6-1..6-4), World6StageModule, World6Segments (termasuk segBossArena)
+      w6_1/                  -> Stage6_1Module, Stage6_1Level, Stage6_1Visuals, Stage6_1Effects (World 6-1)
+      w6_2/                  -> Stage6_2Module, Stage6_2Level, Stage6_2Visuals, Stage6_2Effects (World 6-2)
+      w6_3/                  -> Stage6_3Module, Stage6_3Level, Stage6_3Visuals, Stage6_3Effects (World 6-3)
+      w6_4/                  -> Stage6_4Module, Stage6_4Level, Stage6_4Visuals, Stage6_4Effects (World 6-4)
 
 3. ENJIN TERAS YANG SUDAH DIBINA
 --------------------------------
@@ -52,7 +57,7 @@ A. Fizik & Kesukaran (MarioDifficulty):
 B. Audio 8-Bit (ChessSoundEngine.kt):
    - 8 Gaya BGM (main 1 pusingan penuh tanpa loop pada mula tahap, ulang, atau masuk dunia baru):
      1. OVERWORLD      2. UNDERGROUND     3. CASTLE          4. GALAXY
-     5. BOSS_FINALE    6. OMEGA_BOSS      7. COSMIC_EMPEROR  8. MARATHON_BOSS (Baru - F# Minor)
+     5. BOSS_FINALE    6. OMEGA_BOSS      7. COSMIC_EMPEROR  8. MARATHON_BOSS (F# Minor)
    - SFX khas baharu:
      - playMarioCheckpoint() : chime 4-nada pendek bila sentuh Bendera Semakan.
      - playMarioBossHit()    : impak hentaman pada bos.
@@ -95,7 +100,7 @@ F. Sistem Bos Sebenar (Siap dalam Fasa 1 World 6):
    - Pembina arena kongsi: `World6Builder.segBossArena(...)` dalam World6Segments.kt (siap letak
      Checkpoint + Kotak Kuasa di pintu masuk + 2 pelantar taktikal di kiri & kanan arena).
 
-4. SENARAI TAHAP SEDIA ADA (46 TAHAP AKTIF)
+4. SENARAI TAHAP SEDIA ADA (49 TAHAP AKTIF)
 -------------------------------------------
 - World 1 (1-1..1-9): Padang Hijau, Gua Bawah Tanah, Kubu Lava, Jambatan Awan, Gurun Piramid,
   Dunia Salji, Gua Kristal Gelap, Hutan Rimba Malam, Istana Lava Akhir.
@@ -110,27 +115,27 @@ F. Sistem Bos Sebenar (Siap dalam Fasa 1 World 6):
   Kota Magnetik Terbalik, Banjaran Aurora Kutub, Bandar Blok Mainan, Gurun Jam Pasir Ribut,
   Reaktor Teras Matahari, Istana Maharaja Kosmos.
 - World 6 (Edisi Maraton 5 Minit • ~1,260 kolum setiap tahap • 600s asas • 4 Checkpoint):
-  * 6-1 [SIAP] Lembah Air Terjun Zamrud (EMERALD_WATERFALL, OVERWORLD, graviti 0.94x, musuh 1.38x)
+  * 6-1 [SIAP] Lembah Air Terjun Zamrud  (index 45 | EMERALD_WATERFALL  | OVERWORLD   | graviti 0.94x, musuh 1.38x)
+  * 6-2 [SIAP] Kota Kaca Patri           (index 46 | STAINED_GLASS_CITY | UNDERGROUND | geseran 0.55x, musuh 1.44x)
+  * 6-3 [SIAP] Bukit Kincir Angin Senja  (index 47 | SUNSET_WINDMILL    | OVERWORLD   | angin +4.5, musuh 1.46x)
+  * 6-4 [SIAP] Gua Sarang Lebah Emas     (index 48 | GOLDEN_HIVE_CAVE   | UNDERGROUND | graviti 1.08x, geseran 1.15x, musuh 1.48x)
 
 5. PELAN BAKI FASA WORLD 6 (BELUM DIJANA - IKUT URUTAN)
 -------------------------------------------------------
-Format subfolder Kotlin: `worlds/world6/w6_2/` hingga `worlds/world6/w6_9/`
-(JANGAN guna nama folder bermula dengan nombor atau sengkang seperti `6-2`).
+Format subfolder Kotlin: `worlds/world6/w6_5/` hingga `worlds/world6/w6_9/`
+(JANGAN guna nama folder bermula dengan nombor atau sengkang seperti `6-5`).
 
 - [SIAP] Fasa 1: Enjin Bos + BGM ke-8 (MARATHON_BOSS) + segBossArena + mario_update.txt
-- [SETERUSNYA] Fasa 2: World 6-2, 6-3 & 6-4 (3 tahap maraton ~1,260 kolum, 4 CP setiap satu):
-    * 6-2 (w6_2): Kota Kaca Patri         (STAINED_GLASS_CITY | UNDERGROUND | geseran 0.55x)
-    * 6-3 (w6_3): Bukit Kincir Angin Senja (SUNSET_WINDMILL   | OVERWORLD   | angin +4.5)
-    * 6-4 (w6_4): Gua Sarang Lebah Emas   (GOLDEN_HIVE_CAVE   | UNDERGROUND | graviti 1.08x)
-- [BELUM] Fasa 3: World 6-5 — MINI BOSS (16 HP asas | 13 Mudah / 16 Sederhana / 20 Sukar):
-    * 6-5 (w6_5): Kapal Selam Jurang Dalam (ABYSS_SUBMARINE | MARATHON_BOSS | graviti 0.72x)
+- [SIAP] Fasa 2: World 6-2, 6-3 & 6-4 (w6_2, w6_3, w6_4 + MarioModels + World6Pack + mario_update.txt)
+- [SETERUSNYA] Fasa 3: World 6-5 — MINI BOSS (16 HP asas | 13 Mudah / 16 Sederhana / 20 Sukar):
+    * 6-5 (w6_5): Kapal Selam Jurang Dalam (index 49 | ABYSS_SUBMARINE | MARATHON_BOSS | graviti 0.72x)
                   Bos Mini: BossVisualStyle.SUBMARINE_MECH, isBigBoss = false, maxHp = 16
 - [BELUM] Fasa 4: World 6-6, 6-7 & 6-8 (3 tahap maraton + sebarang talaan enjin bos hasil ujian 6-5):
-    * 6-6 (w6_6): Terumbu Karang Langit   (SKY_CORAL_REEF     | GALAXY      | graviti 0.68x, angin -3.5)
-    * 6-7 (w6_7): Kubu Alkimia Kristal    (ALCHEMY_FORTRESS   | CASTLE      | geseran 0.35x)
-    * 6-8 (w6_8): Ekspres Jambatan Magma  (MAGMA_BRIDGE_EXPR  | MARATHON_BOSS | angin +5.2, geseran 0.45x)
+    * 6-6 (w6_6): Terumbu Karang Langit   (index 50 | SKY_CORAL_REEF    | GALAXY        | graviti 0.68x, angin -3.5)
+    * 6-7 (w6_7): Kubu Alkimia Kristal    (index 51 | ALCHEMY_FORTRESS  | CASTLE        | geseran 0.35x)
+    * 6-8 (w6_8): Ekspres Jambatan Magma  (index 52 | MAGMA_BRIDGE_EXPR | MARATHON_BOSS | angin +5.2, geseran 0.45x)
 - [BELUM] Fasa 5: World 6-9 — BIG BOSS (24 HP asas | 19 Mudah / 24 Sederhana / 30 Sukar):
-    * 6-9 (w6_9): Singgahsana Abadi       (ETERNAL_THRONE     | MARATHON_BOSS | graviti 1.05x, geseran 0.40x, angin -4.5)
+    * 6-9 (w6_9): Singgahsana Abadi       (index 53 | ETERNAL_THRONE    | MARATHON_BOSS | graviti 1.05x, geseran 0.40x, angin -4.5)
                   Bos Besar: BossVisualStyle.ETERNAL_MONARCH, isBigBoss = true, maxHp = 24
 
 6. RANCANGAN MASA DEPAN (SELEPAS WORLD 6 SIAP & DIUJI)
