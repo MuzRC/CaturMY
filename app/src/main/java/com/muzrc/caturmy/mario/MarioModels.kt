@@ -106,7 +106,8 @@ enum class MarioLevelTheme(val bgmStyle: MarioBgmStyle) {
     ABYSS_SUBMARINE(MarioBgmStyle.MARATHON_BOSS),
     SKY_CORAL_REEF(MarioBgmStyle.GALAXY),
     ALCHEMY_FORTRESS(MarioBgmStyle.CASTLE),
-    MAGMA_BRIDGE_EXPR(MarioBgmStyle.MARATHON_BOSS)
+    MAGMA_BRIDGE_EXPR(MarioBgmStyle.MARATHON_BOSS),
+    ETERNAL_THRONE(MarioBgmStyle.MARATHON_BOSS)
 }
 
 data class MarioLevelPhysics(
